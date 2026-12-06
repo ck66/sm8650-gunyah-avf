@@ -111,6 +111,14 @@ load_lkm() {
         return 1
     fi
 
+    # 两个修复都关掉时不要 insmod：模块 init 会按设计返回 -EINVAL，
+    # 那是「无事可做」而不是失败，直接跳过，避免日志/状态里出现无意义的 rc=22。
+    if [ -f "$NO_KVCALLOC" ] && [ -f "$NO_SCM_FIX" ]; then
+        log "both fixes disabled; skipping insmod"
+        printf '两个修复都已关闭，跳过加载\n'
+        return 0
+    fi
+
     ko=$(find_ko)
     if [ -z "$ko" ] || [ ! -f "$ko" ]; then
         log "gunyah_qcom_fix.ko not found under $MODDIR/bin"
