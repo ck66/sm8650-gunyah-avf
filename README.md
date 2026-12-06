@@ -11,6 +11,10 @@ Out-of-tree GKI kernel module (`gunyah_qcom_fix.ko`) and KernelSU / ReSukiSU / M
 > - 小米开源 `MiCode/Xiaomi_Kernel_OpenSource` 分支 `bsp-zorn-v-oss`（6.1.68）里，`vm_mgr_mm.c` 仍是 `kcalloc`，`gunyah_qcom.c` 也仍是上游那套旧写法（`src = BIT_ULL(QCOM_SCM_VMID_HLOS)`）；其 `struct gh_vm_mem` 与本仓库 `src/vm_mgr_internal.h` **逐字段一致**
 > - 同一台机器上，`pseudo` 保护模式在 guest RAM 2048MB 时 SCM assign 通过、5120MB 时报 `Assign memory protection call failed -22`；`--protected-vm-without-firmware` 5120MB 可正常引导
 >
+> **新增开关（唯一与上游行为上的差异）**：`scm_fix` 模块参数，默认 `1`（= 完全等于上游：rmmod stock `gunyah_qcom` 并接管 platform ops）。建标记文件 `/data/adb/avf_gunyah_k80/no_scm_fix` 或 WebUI 里关掉「SCM VMID fix」，则 `service.sh` 不 rmmod、只传 `scm_fix=0`，模块退化为“只有 kvcalloc 修复”，stock ops 原样保留。其余开关（auto / no_kvcalloc / no_thp / unprot_prop / debug）与上游一致。
+>
+> 注意：stock `gunyah_qcom.ko` 在 `/vendor*` 里找不到（只可能是 vendor_boot ramdisk 里加载的），所以运行中 rmmod 之后装不回来——切换 `scm_fix` 需要**重启**。
+>
 > 构建：直接用下面的 DDK 容器（默认 `android14-6.1-20260313`）；如遇 `disagrees about version of symbol`，可在 Actions 里把 `ddk_image` 换成更新的 tag（如 `android14-6.1-20261202`）重跑。
 
 ## Problem Summary

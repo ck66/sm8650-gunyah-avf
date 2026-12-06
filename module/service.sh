@@ -9,6 +9,7 @@ LOG=$DATA/avf.log
 AUTO=$DATA/auto
 DEBUG=$DATA/debug
 NO_KVCALLOC=$DATA/no_kvcalloc
+NO_SCM_FIX=$DATA/no_scm_fix
 NO_THP=$DATA/no_thp
 UNPROT_PROP=$DATA/unprot_prop
 MARK=$DATA/insmod
@@ -75,6 +76,12 @@ mod_params() {
     else
         p="$p fix_large_mem=1"
     fi
+    # scm_fix 默认 1（与上游一致：rmmod stock gunyah_qcom 并接管 platform ops）
+    if [ -f "$NO_SCM_FIX" ]; then
+        p="$p scm_fix=0"
+    else
+        p="$p scm_fix=1"
+    fi
     printf '%s\n' "$p"
 }
 
@@ -122,7 +129,7 @@ load_lkm() {
         sync
     fi
 
-    if is_loaded gunyah_qcom; then
+    if [ ! -f "$NO_SCM_FIX" ] && is_loaded gunyah_qcom; then
         out=$(rmmod gunyah_qcom 2>&1)
         rc=$?
         log "rmmod gunyah_qcom rc=$rc${out:+ out=$out}"
@@ -188,7 +195,7 @@ calc_mem_avail_mb() {
 }
 
 print_status() {
-    local ko loaded_fix loaded_stock dev_ok auto_on debug_on kv_on thp_on unprot_on blocked_on
+    local ko loaded_fix loaded_stock dev_ok auto_on debug_on kv_on thp_on unprot_on blocked_on scm_on
     ko=$(find_ko 2>/dev/null || true)
     is_loaded gunyah_qcom_fix && loaded_fix=1 || loaded_fix=0
     is_loaded gunyah_qcom && loaded_stock=1 || loaded_stock=0
@@ -196,6 +203,7 @@ print_status() {
     [ -f "$AUTO" ] && auto_on=1 || auto_on=0
     [ -f "$DEBUG" ] && debug_on=1 || debug_on=0
     [ -f "$NO_KVCALLOC" ] && kv_on=0 || kv_on=1
+    [ -f "$NO_SCM_FIX" ] && scm_on=0 || scm_on=1
     [ -f "$NO_THP" ] && thp_on=0 || thp_on=1
     [ -f "$UNPROT_PROP" ] && unprot_on=1 || unprot_on=0
     [ -f "$BLOCK" ] && blocked_on=1 || blocked_on=0
@@ -207,6 +215,7 @@ print_status() {
     printf 'auto=%s\n' "$auto_on"
     printf 'debug=%s\n' "$debug_on"
     printf 'kvcalloc=%s\n' "$kv_on"
+    printf 'scm_fix=%s\n' "$scm_on"
     printf 'thp_cfg=%s\n' "$thp_on"
     printf 'thp_shmem=%s\n' "$(read_bracketed "$THP_SHMEM")"
     printf 'thp_enabled=%s\n' "$(read_bracketed "$THP_EN")"

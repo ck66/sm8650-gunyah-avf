@@ -416,6 +416,16 @@
       </div>
       <div class="toggle-row">
         <div>
+          <div class="toggle-label">SCM VMID fix (replace gunyah_qcom)</div>
+          <div class="toggle-desc">Off keeps stock gunyah_qcom and only runs the large-RAM fix (reboot to switch)</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chkScm">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
           <div class="toggle-label">Shmem THP (advise)</div>
           <div class="toggle-desc">Required for 2-5 GB --hugepages VMs to fit in EL2 hyp_region</div>
         </div>
@@ -551,7 +561,7 @@
     if (!isNative()) {
       return Promise.resolve({
         code: 0,
-        stdout: "kernel=6.1.145-android14-9-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=8600\nmem_avail_mb=17500\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
+        stdout: "kernel=6.1.145-android14-9-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nscm_fix=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=8600\nmem_avail_mb=17500\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
         stderr: ""
       });
     }
@@ -626,6 +636,7 @@
 
     $("chkAuto").checked = st.auto === "1";
     $("chkKv").checked = st.kvcalloc !== "0";
+    $("chkScm").checked = st.scm_fix !== "0";
     $("chkThp").checked = st.thp_cfg !== "0";
     $("chkUnprot").checked = st.unprot_prop === "1";
     $("chkDebug").checked = st.debug === "1";
@@ -767,6 +778,17 @@
       : 'mkdir -p "$DATA" && touch "$DATA/no_kvcalloc" && printf "%s [webui] fix_large_mem=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
       showToast(on ? "fix_large_mem=1 (applies on next load)" : "fix_large_mem=0 (applies on next load)");
+      refreshStatus();
+    });
+  });
+
+  $("chkScm").addEventListener("change", function (e) {
+    var on = e.target.checked;
+    var cmd = on
+      ? 'rm -f "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=1\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
+      : 'mkdir -p "$DATA" && touch "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=0\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
+    runShell(cmd).then(function () {
+      showToast(on ? "scm_fix=1 (reboot to take over gunyah_qcom)" : "scm_fix=0 (reboot to keep stock gunyah_qcom)");
       refreshStatus();
     });
   });

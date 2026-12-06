@@ -51,6 +51,7 @@ static qcom_scm_assign_mem_fn p_qcom_scm_assign_mem;
 static gh_rm_get_vmid_fn p_gh_rm_get_vmid;
 static gh_rm_register_platform_ops_fn p_gh_rm_register_platform_ops;
 static gh_rm_unregister_platform_ops_fn p_gh_rm_unregister_platform_ops;
+static bool scm_ops_registered;
 
 static bool debug_log = true;
 module_param(debug_log, bool, 0644);
@@ -59,6 +60,17 @@ MODULE_PARM_DESC(debug_log, "Log SCM VMID share/reclaim diagnostics to dmesg");
 static bool fix_large_mem = true;
 module_param(fix_large_mem, bool, 0644);
 MODULE_PARM_DESC(fix_large_mem, "Enable kvcalloc kprobe hijack in gh_vm_mem_alloc/reclaim for >2GB guests");
+
+/*
+ * scm_fix=1 (default, same as upstream): replace the stock gunyah_qcom platform ops
+ * with the SM8650 SCM VMID fix. init() fails (-EEXIST) unless stock gunyah_qcom has
+ * been rmmod'ed first -- that is what service.sh does before insmod.
+ * scm_fix=0: leave the stock ops alone and only install the kvcalloc hijack, i.e. no
+ * rmmod, nothing to restore if this build misbehaves on a given device.
+ */
+static bool scm_fix = true;
+module_param(scm_fix, bool, 0644);
+MODULE_PARM_DESC(scm_fix, "Replace gunyah_qcom platform ops with the SCM VMID fix (default 1; needs stock gunyah_qcom unloaded)");
 
 static int resolve_kallsyms(void)
 {
@@ -92,10 +104,12 @@ static int resolve_kallsyms(void)
 
 	if (!p_qcom_scm_assign_mem || !p_gh_rm_get_vmid ||
 	    !p_gh_rm_register_platform_ops || !p_gh_rm_unregister_platform_ops) {
-		pr_err("symbol lookup failed: scm=%px get_vmid=%px reg=%px unreg=%px\n",
+		pr_err("SCM symbol lookup failed: scm=%px get_vmid=%px reg=%px unreg=%px\n",
 		       p_qcom_scm_assign_mem, p_gh_rm_get_vmid,
 		       p_gh_rm_register_platform_ops, p_gh_rm_unregister_platform_ops);
-		return -ENOENT;
+		if (scm_fix)
+			return -ENOENT;
+		pr_warn("scm_fix=0: continuing with kvcalloc only\n");
 	}
 
 	return 0;
@@ -260,33 +274,46 @@ static int __init gunyah_qcom_fix_init(void)
 {
 	int ret;
 
-	if (!gh_has_qcom_extensions()) {
-		pr_err("Qualcomm Gunyah hypervisor extensions not detected\n");
-		return -ENODEV;
+	if (!scm_fix && !fix_large_mem) {
+		pr_err("scm_fix and fix_large_mem are both 0 -- nothing to do\n");
+		return -EINVAL;
 	}
 
 	ret = resolve_kallsyms();
 	if (ret)
 		return ret;
 
-	ret = p_gh_rm_register_platform_ops(&qcom_scm_gh_rm_fix_ops);
-	if (ret == -EEXIST) {
-		pr_err("platform ops already registered; run 'rmmod gunyah_qcom' first\n");
-		return ret;
-	}
-	if (ret) {
-		pr_err("gh_rm_register_platform_ops failed: %d\n", ret);
-		return ret;
+	if (scm_fix) {
+		if (!gh_has_qcom_extensions()) {
+			pr_err("Qualcomm Gunyah hypervisor extensions not detected\n");
+			return -ENODEV;
+		}
+
+		ret = p_gh_rm_register_platform_ops(&qcom_scm_gh_rm_fix_ops);
+		if (ret == -EEXIST) {
+			pr_err("platform ops already registered; run 'rmmod gunyah_qcom' first\n");
+			return ret;
+		}
+		if (ret) {
+			pr_err("gh_rm_register_platform_ops failed: %d\n", ret);
+			return ret;
+		}
+		scm_ops_registered = true;
+	} else {
+		pr_info("scm_fix=0: stock gunyah_qcom platform ops kept\n");
 	}
 
 	if (fix_large_mem) {
 		ret = gh_kvcalloc_init(p_kallsyms_lookup_name);
 		if (ret) {
-			pr_warn("kvcalloc hijack skipped (%d); SCM VMID fix remains active\n", ret);
+			pr_warn("kvcalloc hijack skipped (%d)%s\n", ret,
+				scm_ops_registered ? "; SCM VMID fix remains active" : "");
 		}
 	}
 
-	pr_info("loaded successfully (SM8650 SCM VMID%s fix active)\n",
+	pr_info("loaded successfully (scm_fix=%d%s%s)\n",
+		scm_fix ? 1 : 0,
+		scm_ops_registered ? " + SCM VMID fix" : "",
 		fix_large_mem ? " + kvcalloc" : "");
 	return 0;
 }
@@ -294,8 +321,10 @@ static int __init gunyah_qcom_fix_init(void)
 static void __exit gunyah_qcom_fix_exit(void)
 {
 	gh_kvcalloc_exit();
-	if (p_gh_rm_unregister_platform_ops)
+	if (scm_ops_registered && p_gh_rm_unregister_platform_ops) {
 		p_gh_rm_unregister_platform_ops(&qcom_scm_gh_rm_fix_ops);
+		scm_ops_registered = false;
+	}
 	pr_info("unloaded\n");
 }
 
