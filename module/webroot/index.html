@@ -504,7 +504,7 @@
 (function () {
   "use strict";
 
-  var MOD_ID = "avf_gunyah_sm8650";
+  var MOD_ID = "avf_gunyah_k80";
   var DATA_DIR = "/data/adb/" + MOD_ID;
   var cbSeq = 0;
   var currentState = null;
@@ -785,8 +785,8 @@
   $("chkScm").addEventListener("change", function (e) {
     var on = e.target.checked;
     var cmd = on
-      ? 'rm -f "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=1\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
-      : 'mkdir -p "$DATA" && touch "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=0\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
+      ? 'rm -f "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=1\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
+      : 'mkdir -p "$DATA" && touch "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
       showToast(on ? "scm_fix=1 (reboot to take over gunyah_qcom)" : "scm_fix=0 (reboot to keep stock gunyah_qcom)");
       refreshStatus();

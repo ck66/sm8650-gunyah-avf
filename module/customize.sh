@@ -35,5 +35,5 @@ set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/test_avf.sh" 0 0 0755
 
-ui_print "- Defaults: kvcalloc=ON, shmem THP=ON (up to 5GB pVM), debug_log=OFF."
+ui_print "- Defaults: SCM VMID fix=ON, kvcalloc=ON, shmem THP=ON (up to 5GB pVM), debug_log=OFF."
 ui_print "- Auto-load on boot is OFF by default. Test via WebUI, then enable Auto-load."

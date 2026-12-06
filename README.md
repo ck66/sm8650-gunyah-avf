@@ -59,7 +59,7 @@ On `SM8650` devices running `android14-6.1`, the Gunyah hypervisor (`hyp.mbn`) r
 Run the bundled verification script as root after rebooting:
 
 ```sh
-su -c "sh /data/adb/modules/avf_gunyah_sm8650/test_avf.sh"
+su -c "sh /data/adb/modules/avf_gunyah_k80/test_avf.sh"
 ```
 
 To test the kernel module manually without rebooting:
@@ -71,7 +71,7 @@ su -c "rmmod gunyah_qcom; insmod /data/local/tmp/gunyah_qcom_fix.ko debug_log=1 
 Runtime logs and bootloop guard state are stored in `/data/adb/avf_gunyah_k80/`. If the loader is blocked after a crash, reset the guard with:
 
 ```sh
-su -c "sh /data/adb/modules/avf_gunyah_sm8650/service.sh reset"
+su -c "sh /data/adb/modules/avf_gunyah_k80/service.sh reset"
 ```
 
 ## Building from Source

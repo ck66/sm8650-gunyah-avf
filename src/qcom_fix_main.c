@@ -279,16 +279,17 @@ static int __init gunyah_qcom_fix_init(void)
 		return -EINVAL;
 	}
 
+	/* Same order as upstream: probe the hypervisor extension before touching kallsyms. */
+	if (scm_fix && !gh_has_qcom_extensions()) {
+		pr_err("Qualcomm Gunyah hypervisor extensions not detected\n");
+		return -ENODEV;
+	}
+
 	ret = resolve_kallsyms();
 	if (ret)
 		return ret;
 
 	if (scm_fix) {
-		if (!gh_has_qcom_extensions()) {
-			pr_err("Qualcomm Gunyah hypervisor extensions not detected\n");
-			return -ENODEV;
-		}
-
 		ret = p_gh_rm_register_platform_ops(&qcom_scm_gh_rm_fix_ops);
 		if (ret == -EEXIST) {
 			pr_err("platform ops already registered; run 'rmmod gunyah_qcom' first\n");
@@ -308,6 +309,8 @@ static int __init gunyah_qcom_fix_init(void)
 		if (ret) {
 			pr_warn("kvcalloc hijack skipped (%d)%s\n", ret,
 				scm_ops_registered ? "; SCM VMID fix remains active" : "");
+			if (!scm_ops_registered)
+				return ret;   /* nothing left active -- fail loudly */
 		}
 	}
 

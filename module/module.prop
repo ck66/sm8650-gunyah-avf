@@ -1,6 +1,6 @@
 id=avf_gunyah_k80
 name=AVF Gunyah Fix (SM8650 / K80)
-version=v1.1.0
-versionCode=110
+version=v1.3.0-k80
+versionCode=131
 author=ck66 (port of KhanhNguyen9872/sm8650-gunyah-avf)
 description=Redmi K80(zorn, 6.1.157-android14-11-mi) 用：解锁 AVF、为 <=5GB pVM 配置 shmem THP，并用 SM8650 SCM VMID + kvcalloc 修复替换 gunyah_qcom。功能与上游 v1.3.0 一致，另加 scm_fix 开关（默认 = 上游行为）。
