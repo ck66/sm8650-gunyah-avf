@@ -10,6 +10,7 @@ AUTO=$DATA/auto
 DEBUG=$DATA/debug
 NO_KVCALLOC=$DATA/no_kvcalloc
 NO_SCM_FIX=$DATA/no_scm_fix
+NO_PARCEL_SPLIT=$DATA/no_parcel_split
 NO_THP=$DATA/no_thp
 UNPROT_PROP=$DATA/unprot_prop
 MARK=$DATA/insmod
@@ -81,6 +82,13 @@ mod_params() {
         p="$p scm_fix=0"
     else
         p="$p scm_fix=1"
+    fi
+    # parcel_split 默认 1：把单条 >2GiB 的 mem_entry 切成多次 SCM assign
+    # （SM8650 的 SCM 拒绝单次覆盖超过约 4GiB 的 assign，见 README）
+    if [ -f "$NO_PARCEL_SPLIT" ]; then
+        p="$p parcel_split=0"
+    else
+        p="$p parcel_split=1"
     fi
     printf '%s\n' "$p"
 }
@@ -203,7 +211,7 @@ calc_mem_avail_mb() {
 }
 
 print_status() {
-    local ko loaded_fix loaded_stock dev_ok auto_on debug_on kv_on thp_on unprot_on blocked_on scm_on
+    local ko loaded_fix loaded_stock dev_ok auto_on debug_on kv_on thp_on unprot_on blocked_on scm_on split_on
     ko=$(find_ko 2>/dev/null || true)
     is_loaded gunyah_qcom_fix && loaded_fix=1 || loaded_fix=0
     is_loaded gunyah_qcom && loaded_stock=1 || loaded_stock=0
@@ -212,6 +220,7 @@ print_status() {
     [ -f "$DEBUG" ] && debug_on=1 || debug_on=0
     [ -f "$NO_KVCALLOC" ] && kv_on=0 || kv_on=1
     [ -f "$NO_SCM_FIX" ] && scm_on=0 || scm_on=1
+    [ -f "$NO_PARCEL_SPLIT" ] && split_on=0 || split_on=1
     [ -f "$NO_THP" ] && thp_on=0 || thp_on=1
     [ -f "$UNPROT_PROP" ] && unprot_on=1 || unprot_on=0
     [ -f "$BLOCK" ] && blocked_on=1 || blocked_on=0
@@ -224,6 +233,7 @@ print_status() {
     printf 'debug=%s\n' "$debug_on"
     printf 'kvcalloc=%s\n' "$kv_on"
     printf 'scm_fix=%s\n' "$scm_on"
+    printf 'parcel_split=%s\n' "$split_on"
     printf 'thp_cfg=%s\n' "$thp_on"
     printf 'thp_shmem=%s\n' "$(read_bracketed "$THP_SHMEM")"
     printf 'thp_enabled=%s\n' "$(read_bracketed "$THP_EN")"

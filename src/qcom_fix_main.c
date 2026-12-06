@@ -17,8 +17,10 @@
 #include <linux/arm-smccc.h>
 #include <linux/gunyah_rsc_mgr.h>
 #include <linux/kprobes.h>
+#include <linux/minmax.h>
 #include <linux/module.h>
 #include <linux/qcom_scm.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/types.h>
 #include <linux/uuid.h>
@@ -71,6 +73,48 @@ MODULE_PARM_DESC(fix_large_mem, "Enable kvcalloc kprobe hijack in gh_vm_mem_allo
 static bool scm_fix = true;
 module_param(scm_fix, bool, 0644);
 MODULE_PARM_DESC(scm_fix, "Replace gunyah_qcom platform ops with the SCM VMID fix (default 1; needs stock gunyah_qcom unloaded)");
+
+/*
+ * The SM8650 SCM firmware rejects a single QCOM_SCM_MP_ASSIGN that covers more
+ * than ~4 GiB, and qcom_scm_assign_mem() has no idea how to split one. The
+ * kernel merges physically contiguous pages into one gh_rm_mem_entry, so a 5 GB
+ * guest whose backing pages happen to be contiguous becomes ONE entry and gets
+ * -EINVAL. Splitting each entry into <= parcel_max_mb pieces keeps every SCM
+ * call inside the limit, regardless of how the host memory is laid out.
+ *
+ * parcel_split=0 (or parcel_max_mb=0) keeps the stock behaviour: one call per
+ * entry. Needs scm_fix=1, since the splitting lives in the platform ops.
+ */
+static bool parcel_split = true;
+module_param(parcel_split, bool, 0644);
+MODULE_PARM_DESC(parcel_split, "Split oversized mem_entries into <=parcel_max_mb SCM assign calls (default 1)");
+
+static unsigned int parcel_max_mb = 2048;
+module_param(parcel_max_mb, uint, 0644);
+MODULE_PARM_DESC(parcel_max_mb, "Max bytes per qcom_scm_assign_mem() call, in MiB (default 2048, 0 = no split; needs scm_fix=1)");
+
+/*
+ * Bytes per SCM assign call, or 0 when splitting is disabled.
+ * Rounded down to 2 MiB so every chunk keeps the entry's own 2 MiB alignment,
+ * which is what the huge-folio backed regions are built from.
+ */
+static u64 assign_chunk_bytes(void)
+{
+	u64 limit;
+
+	if (!parcel_split || !parcel_max_mb)
+		return 0;
+
+	limit = (u64)parcel_max_mb << 20;
+	limit &= ~((u64)SZ_2M - 1);
+	if (!limit) {
+		pr_warn_once("parcel_max_mb=%u is below 2 MiB, clamped to 2 MiB\n",
+			     parcel_max_mb);
+		limit = SZ_2M;
+	}
+
+	return limit;
+}
 
 static int resolve_kallsyms(void)
 {
@@ -126,9 +170,9 @@ static inline u16 qcom_scm_map_vmid(u16 vmid)
 static int qcom_scm_gh_rm_pre_mem_share(void *rm, struct gh_rm_mem_parcel *mem_parcel)
 {
 	struct qcom_scm_vmperm *new_perms;
-	u64 src, src_cpy;
+	u64 src, src_cpy, limit = 0, done_off = 0;
 	int ret = 0;
-	size_t i, n;
+	size_t i, n, j, done_i = 0;
 	u16 self_vmid = 0, vmid;
 
 	if (!mem_parcel || !mem_parcel->n_acl_entries)
@@ -167,22 +211,35 @@ static int qcom_scm_gh_rm_pre_mem_share(void *rm, struct gh_rm_mem_parcel *mem_p
 			mem_parcel->label);
 	}
 
+	limit = assign_chunk_bytes();
+
 	for (i = 0; i < mem_parcel->n_mem_entries; i++) {
-		src_cpy = src;
-		ret = p_qcom_scm_assign_mem(le64_to_cpu(mem_parcel->mem_entries[i].phys_addr),
-					    le64_to_cpu(mem_parcel->mem_entries[i].size),
-					    &src_cpy, new_perms,
-					    (unsigned int)mem_parcel->n_acl_entries);
-		if (ret) {
-			pr_warn("pre_mem_share: assign_mem failed at entry %zu/%zu: %d\n",
-				i, mem_parcel->n_mem_entries, ret);
-			break;
+		phys_addr_t phys = (phys_addr_t)le64_to_cpu(mem_parcel->mem_entries[i].phys_addr);
+		u64 entry_size = le64_to_cpu(mem_parcel->mem_entries[i].size);
+		u64 off = 0;
+
+		while (off < entry_size) {
+			u64 len = limit ? min_t(u64, limit, entry_size - off)
+					: entry_size - off;
+
+			src_cpy = src;
+			ret = p_qcom_scm_assign_mem(phys + (phys_addr_t)off, (size_t)len,
+						    &src_cpy, new_perms,
+						    (unsigned int)mem_parcel->n_acl_entries);
+			if (ret) {
+				pr_warn("pre_mem_share: assign_mem failed at entry %zu/%zu off=%llu/%llu: %d\n",
+					i, mem_parcel->n_mem_entries, off, entry_size, ret);
+				done_i = i;
+				done_off = off;
+				goto rollback;
+			}
+			off += len;
 		}
 	}
 
-	if (!ret)
-		goto out;
+	goto out;
 
+rollback:
 	src = 0;
 	for (n = 0; n < mem_parcel->n_acl_entries; n++) {
 		vmid = le16_to_cpu(mem_parcel->acl_entries[n].vmid);
@@ -193,13 +250,26 @@ static int qcom_scm_gh_rm_pre_mem_share(void *rm, struct gh_rm_mem_parcel *mem_p
 	new_perms[0].vmid = QCOM_SCM_VMID_HLOS;
 	new_perms[0].perm = QCOM_SCM_PERM_EXEC | QCOM_SCM_PERM_WRITE | QCOM_SCM_PERM_READ;
 
-	while (i > 0) {
-		i--;
-		src_cpy = src;
-		WARN_ON_ONCE(p_qcom_scm_assign_mem(
-				le64_to_cpu(mem_parcel->mem_entries[i].phys_addr),
-				le64_to_cpu(mem_parcel->mem_entries[i].size),
-				&src_cpy, new_perms, 1));
+	/*
+	 * Undo exactly what went through: entries [0, done_i) in full, plus the
+	 * first done_off bytes of entry done_i. The undo is chunked the same way,
+	 * otherwise the rollback itself would hit the same -EINVAL on a 5 GB entry.
+	 */
+	for (j = done_i + 1; j-- > 0; ) {
+		phys_addr_t phys = (phys_addr_t)le64_to_cpu(mem_parcel->mem_entries[j].phys_addr);
+		u64 total = le64_to_cpu(mem_parcel->mem_entries[j].size);
+		u64 done = (j == done_i) ? done_off : total;
+		u64 off = 0;
+
+		while (off < done) {
+			u64 len = limit ? min_t(u64, limit, done - off) : done - off;
+
+			src_cpy = src;
+			WARN_ON_ONCE(p_qcom_scm_assign_mem(phys + (phys_addr_t)off,
+							  (size_t)len, &src_cpy,
+							  new_perms, 1));
+			off += len;
+		}
 	}
 
 out:
@@ -210,8 +280,8 @@ out:
 static int qcom_scm_gh_rm_post_mem_reclaim(void *rm, struct gh_rm_mem_parcel *mem_parcel)
 {
 	struct qcom_scm_vmperm new_perms;
-	u64 src = 0, src_cpy;
-	int ret = 0;
+	u64 src = 0, src_cpy, limit = 0;
+	int ret = 0, first_err = 0;
 	size_t i, n;
 	u16 self_vmid = 0, vmid;
 
@@ -237,15 +307,34 @@ static int qcom_scm_gh_rm_post_mem_reclaim(void *rm, struct gh_rm_mem_parcel *me
 			self_vmid, src, mem_parcel->n_mem_entries, mem_parcel->label);
 	}
 
+	limit = assign_chunk_bytes();
+
 	for (i = 0; i < mem_parcel->n_mem_entries; i++) {
-		src_cpy = src;
-		ret = p_qcom_scm_assign_mem(le64_to_cpu(mem_parcel->mem_entries[i].phys_addr),
-					    le64_to_cpu(mem_parcel->mem_entries[i].size),
-					    &src_cpy, &new_perms, 1);
-		WARN_ON_ONCE(ret);
+		phys_addr_t phys = (phys_addr_t)le64_to_cpu(mem_parcel->mem_entries[i].phys_addr);
+		u64 entry_size = le64_to_cpu(mem_parcel->mem_entries[i].size);
+		u64 off = 0;
+
+		while (off < entry_size) {
+			u64 len = limit ? min_t(u64, limit, entry_size - off)
+					: entry_size - off;
+
+			src_cpy = src;
+			ret = p_qcom_scm_assign_mem(phys + (phys_addr_t)off, (size_t)len,
+						    &src_cpy, &new_perms, 1);
+			if (ret) {
+				pr_warn("post_mem_reclaim: assign_mem failed at entry %zu/%zu off=%llu/%llu: %d\n",
+					i, mem_parcel->n_mem_entries, off, entry_size, ret);
+				if (!first_err)
+					first_err = ret;
+				/* keep reclaiming the remaining entries: the host
+				 * still owns them and they must go back to HLOS */
+				break;
+			}
+			off += len;
+		}
 	}
 
-	return ret;
+	return first_err;
 }
 
 static const struct gh_rm_platform_ops qcom_scm_gh_rm_fix_ops = {

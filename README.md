@@ -3,7 +3,7 @@
 Out-of-tree GKI kernel module (`gunyah_qcom_fix.ko`) and KernelSU / ReSukiSU / Magisk module to enable the Android Virtualization Framework (AVF) and fix Gunyah VM startup on Qualcomm Snapdragon 8 Gen 3 (`SM8650`) devices running `android14-6.1` GKI kernels without recompiling `boot.img`.
 
 
-> **本 fork：面向 Redmi K80（`zorn`）**。功能与上游 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 **完全一致**——同样的 LKM（SCM VMID 修复 + kvcalloc 劫持）、同样的 `post-fs-data.sh` hypervisor 属性、同样的 shmem THP 设置、同样的 SELinux 规则、同样的 WebUI 与 bootloop guard。只改了与设备相关的部分：模块 id/名称、数据目录（`/data/adb/avf_gunyah_k80`）、构建产物命名、以及 README 里的机型说明。
+> **本 fork：面向 Redmi K80（`zorn`）**。以 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 为基线，**新增一项功能差异：`parcel_split`（大块内存切片）**；其余——同样的 LKM（SCM VMID 修复 + kvcalloc 劫持）、同样的 `post-fs-data.sh` hypervisor 属性、同样的 shmem THP 设置、同样的 SELinux 规则、同样的 WebUI 与 bootloop guard。只改了与设备相关的部分：模块 id/名称、数据目录（`/data/adb/avf_gunyah_k80`）、构建产物命名、以及 README 里的机型说明。
 >
 > K80 实测环境：
 > - 内核 `6.1.157-android14-11-g2de7246565ac-mi`（`android14-6.1` KMI，`pre-6.6 host kernel`）
@@ -11,7 +11,10 @@ Out-of-tree GKI kernel module (`gunyah_qcom_fix.ko`) and KernelSU / ReSukiSU / M
 > - 小米开源 `MiCode/Xiaomi_Kernel_OpenSource` 分支 `bsp-zorn-v-oss`（6.1.68）里，`vm_mgr_mm.c` 仍是 `kcalloc`，`gunyah_qcom.c` 也仍是上游那套旧写法（`src = BIT_ULL(QCOM_SCM_VMID_HLOS)`）；其 `struct gh_vm_mem` 与本仓库 `src/vm_mgr_internal.h` **逐字段一致**
 > - 同一台机器上，`pseudo` 保护模式在 guest RAM 2048MB 时 SCM assign 通过、5120MB 时报 `Assign memory protection call failed -22`；`--protected-vm-without-firmware` 5120MB 可正常引导
 >
-> **新增开关（唯一与上游行为上的差异）**：`scm_fix` 模块参数，默认 `1`（= 完全等于上游：rmmod stock `gunyah_qcom` 并接管 platform ops）。建标记文件 `/data/adb/avf_gunyah_k80/no_scm_fix` 或 WebUI 里关掉「SCM VMID fix」，则 `service.sh` 不 rmmod、只传 `scm_fix=0`，模块退化为“只有 kvcalloc 修复”，stock ops 原样保留。其余开关（auto / no_kvcalloc / no_thp / unprot_prop / debug）与上游一致。
+> **与上游的差异：两个新增开关（默认值见下）**
+> - `scm_fix`（默认 `1`）：`1` = 完全等于上游（rmmod stock `gunyah_qcom` 并接管 platform ops）；建 `/data/adb/avf_gunyah_k80/no_scm_fix` 或 WebUI 关掉「SCM VMID 修复」，则 `service.sh` 不 rmmod、只传 `scm_fix=0`，模块退化为“只剩 kvcalloc 修复”（切片挂在被接管的 platform ops 里，`scm_fix=0` 时随之失效）。
+> - `parcel_split`（默认 `1`，新增修复项）：把每条超过 `parcel_max_mb`（默认 2048 MiB）的 `gh_rm_mem_entry` 拆成多次 `qcom_scm_assign_mem()` 提交，避免 SM8650 的 SCM 拒绝“单次覆盖 ≥ 约 4 GiB”的 assign（`-22`）。建 `/data/adb/avf_gunyah_k80/no_parcel_split` 或 WebUI 关掉「大块内存切片」，回到上游“一条 entry 一次 assign”的行为。
+> 其余开关（auto / no_kvcalloc / no_thp / unprot_prop / debug）与上游一致。
 >
 > 注意：stock `gunyah_qcom.ko` 在 `/vendor*` 里找不到（只可能是 vendor_boot ramdisk 里加载的），所以运行中 rmmod 之后装不回来——切换 `scm_fix` 需要**重启**。
 >
@@ -19,23 +22,25 @@ Out-of-tree GKI kernel module (`gunyah_qcom_fix.ko`) and KernelSU / ReSukiSU / M
 
 ## Problem Summary
 
-On `SM8650` devices running `android14-6.1`, the Gunyah hypervisor (`hyp.mbn`) runs at EL2 and `/dev/gunyah` is present, but AVF and user-space VMMs (`crosvm`, `virtmgr`) typically fail for three reasons:
+On `SM8650` devices running `android14-6.1`, the Gunyah hypervisor (`hyp.mbn`) runs at EL2 and `/dev/gunyah` is present, but AVF and user-space VMMs (`crosvm`, `virtmgr`) typically fail for the following reasons:
 
 1. **SCM VMID mismatch in stock `gunyah_qcom.ko`**: Stock `drivers/virt/gunyah/gunyah_qcom.c` hardcodes `QCOM_SCM_VMID_HLOS` as the source VMID during memory share/reclaim instead of querying the caller's actual VMID via `gh_rm_get_vmid()` and mapping VMIDs above `QCOM_SCM_MAX_MANAGED_VMID (0x3F)` to `QCOM_SCM_RM_MANAGED_VMID (0x3A)`. On `SM8650`, this causes Gunyah Resource Manager to reject `GH_RM_RPC_VM_START (0x56000004)` with `Error: 2` (`misc gunyah: Failed to start VM: -19`).
 2. **High-order `kmalloc` OOM for guests > 2 GB**: Stock `drivers/virt/gunyah/vm_mgr_mm.c` uses `kcalloc()` instead of `kvcalloc()` for `mapping->pages` and `parcel->mem_entries`. Allocating a 4 GB guest requests an 8 MB contiguous slab (`order > MAX_ORDER`), causing `gh_vm_mem_alloc()` to fail with `ENOMEM (os error 12)`.
 3. **Disabled hypervisor boot properties**: OEM bootloaders often pass `androidboot.hypervisor.protected_vm.supported = "false"` and leave `ro.boot.hypervisor.vm.supported` and `ro.boot.hypervisor.version` unset, causing `virtmgr` to abort before invoking `crosvm`.
-4. **SELinux policy denials in Enforcing mode**: `virtualizationservice` requires `mlstrustedsubject` and `setrlimit` permissions to raise `RLIMIT_MEMLOCK` across MLS categories, and `vendor_gunyah_dev` (`/dev/gunyah`) requires `mlstrustedobject` and `chr_file` access for `crosvm` and client domains.
+4. **SCM rejects oversized `assign` calls for > 4 GiB contiguous ranges**: `vm_mgr_mm.c` merges physically contiguous pages into one `gh_rm_mem_entry` (predicate: `page_to_pfn(a) + 1 == page_to_pfn(b)`), and `gunyah_qcom.c` issues exactly one `qcom_scm_assign_mem()` per entry. The SM8650 SCM firmware rejects a single assign covering more than ~4 GiB, and `qcom_scm_assign_mem()` maps every SCM failure to `-EINVAL`, so the failure surfaces as `qcom_scm: Assign memory protection call failed -22` / `misc gunyah: Failed to lend parcel 0: -22` / `failed to initialize virtual machine Invalid argument (os error 22)`. Whether a 5120 MB guest boots therefore depends on whether its backing pages happen to be physically contiguous — the same command succeeds or fails across reboots. Fixed by chunking each entry into `<= parcel_max_mb` pieces (`src/qcom_fix_main.c`).
+5. **SELinux policy denials in Enforcing mode**: `virtualizationservice` requires `mlstrustedsubject` and `setrlimit` permissions to raise `RLIMIT_MEMLOCK` across MLS categories, and `vendor_gunyah_dev` (`/dev/gunyah`) requires `mlstrustedobject` and `chr_file` access for `crosvm` and client domains.
 
 ## Architecture
 
 | Component | Path | Purpose |
 | :--- | :--- | :--- |
 | Kernel module (SCM VMID) | `src/qcom_fix_main.c` | Out-of-tree replacement for `gunyah_qcom.ko` implementing `gh_rm_get_vmid()` and `qcom_scm_map_vmid()`. Resolves `qcom_scm_assign_mem` and Gunyah RM symbols dynamically via `kprobe("kallsyms_lookup_name")` to avoid vendor `MODVERSIONS` CRC mismatches. |
+| Large-parcel split (`>= 4 GiB` entry) | `src/qcom_fix_main.c` (`pre_mem_share` / `post_mem_reclaim`) | Splits every `gh_rm_mem_entry` larger than `parcel_max_mb` (default 2048 MiB) into multiple `qcom_scm_assign_mem()` calls, and rolls back exactly the submitted chunks on failure. Works regardless of host memory layout; toggle with `parcel_split=0`. |
 | Large-RAM fix (`>2 GB`) | `src/kvcalloc_fix.c` | Optional (`fix_large_mem=1`) kprobe hijack on `gh_vm_mem_alloc` / `gh_vm_mem_reclaim` replacing `kcalloc`/`kfree` with `kvcalloc`/`kvfree`, with module refcounting to prevent unload while vmalloc-backed mappings are live. |
 | Early boot script | `module/post-fs-data.sh` | Sets `ro.boot.hypervisor.version=gunyah`, `ro.boot.hypervisor.protected_vm.supported=true`, and `ro.boot.hypervisor.vm.supported` (`false` by default for Protected-only `SM8650`, toggleable in WebUI) before `virtualizationservice` starts. |
 | SELinux policy | `module/sepolicy.rule` | Grants `mlstrustedsubject`, `mlstrustedobject`, `process:setrlimit`, and `vendor_gunyah_dev` permissions for AVF and `crosvm`. |
 | Late-start loader | `module/service.sh` | Configures `transparent_hugepage/shmem_enabled=advise` for 2-5 GB `--hugepages` VMs, unloads stock `gunyah_qcom`, and loads `gunyah_qcom_fix.ko` when auto-load is enabled, with an `insmod` marker bootloop guard. |
-| WebUI | `module/webroot/index.html` | Offline KernelSU / ReSukiSU WebUI with hold-to-load/unload, auto-load, `kvcalloc`, `shmem THP`, unprotected prop, and `debug_log` toggles, live 2MB/4MB contiguous RAM status, Drop Caches, `vm info`, and module/`dmesg` logs. |
+| WebUI | `module/webroot/index.html` | Offline KernelSU / ReSukiSU WebUI with hold-to-load/unload, auto-load, `kvcalloc`, `scm_fix`, `parcel_split`, `shmem THP`, unprotected prop, and `debug_log` toggles, live 2MB/4MB contiguous RAM status, Drop Caches, `vm info`, and module/`dmesg` logs. |
 | Quick action | `module/action.sh` | Module card Action entry point that applies hypervisor properties, loads `gunyah_qcom_fix.ko`, and prints status + `vm info`. |
 | Verification script | `module/test_avf.sh` | Verifies module state, hypervisor properties, `vm info`, Microdroid boot, and kernel logs in under one minute. |
 

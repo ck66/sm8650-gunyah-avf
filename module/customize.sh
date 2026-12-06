@@ -35,5 +35,5 @@ set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/test_avf.sh" 0 0 0755
 
-ui_print "- 默认值：SCM VMID 修复=开、大内存修复=开、shmem 大页=开、调试日志=关。"
+ui_print "- 默认值：SCM VMID 修复=开、大内存修复=开、大块内存切片=开、shmem 大页=开、调试日志=关。"
 ui_print "- 开机自动加载默认关闭：先用 WebUI 或 Action 手动加载确认没问题，再打开自动加载。"

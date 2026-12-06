@@ -74,6 +74,11 @@ jobs:
           fi
 
           sed -i "s/^version=.*/version=${VER}/" module/module.prop
+          # v1.4.0 -> versionCode 140, so KernelSU sees an actual upgrade
+          VC="$(printf '%s' "$VER" | sed -n 's/^v\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1\2\3/p')"
+          if [ -n "$VC" ]; then
+            sed -i "s/^versionCode=.*/versionCode=$VC/" module/module.prop
+          fi
           chmod 0755 module/post-fs-data.sh module/service.sh module/action.sh module/customize.sh module/uninstall.sh module/test_avf.sh
 
           mkdir -p dist
@@ -105,7 +110,7 @@ jobs:
           generate_release_notes: true
           body: |
             Out-of-tree `gunyah_qcom_fix.ko` 与 KernelSU / ReSukiSU / Magisk 模块，面向 Redmi K80（`zorn`，`6.1.157-android14-11-mi`，`android14-6.1` KMI）。
-            功能与上游 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 完全一致：SCM VMID 修复（替换 `gunyah_qcom`）+ kvcalloc 大内存修复 + hypervisor 属性 + shmem THP + SELinux 规则。
+            以 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 为基线，新增 **大块内存切片**（`parcel_split`，默认开）：把单条超过 2GiB 的 `gh_rm_mem_entry` 拆成多次 `qcom_scm_assign_mem()`，绕开 SM8650 SCM 单次 assign 约 4GiB 的上限（`-22`）。其余与上游一致：SCM VMID 修复（替换 `gunyah_qcom`）+ kvcalloc 大内存修复 + hypervisor 属性 + shmem THP + SELinux 规则。
 
             ### Assets
             - `${{ steps.pkg.outputs.zip_name }}`: Flashable KernelSU / ReSukiSU / Magisk module ZIP.

@@ -321,6 +321,18 @@
 
       <div class="toggle-row">
         <div class="toggle-main">
+          <div class="toggle-label">大块内存切片（SCM assign）</div>
+          <div class="toggle-desc">把单条超过 2GiB 的内存段拆成多次提交（依赖 SCM VMID 修复）</div>
+        </div>
+        <button class="help" type="button" data-help="parcel">?</button>
+        <label class="switch">
+          <input type="checkbox" id="chkSplit">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-main">
           <div class="toggle-label">shmem 大页（advise）</div>
           <div class="toggle-desc">让 2~5GB 的 --hugepages 虚拟机放得下</div>
         </div>
@@ -410,7 +422,7 @@
         <ol>
           <li><b>重启一次。</b>刚刷完 zip 时模块还没生效——KernelSU 要重启才会跑 <code>post-fs-data.sh</code>（注入 hypervisor 属性）并挂上模块。重启后本页顶部应能读到内核版本；若状态是「未加载」，那是正常的（自动加载默认关），继续第 2 步。</li>
           <li><b>手动加载一次。</b>先确认没有虚拟机在跑（否则原厂模块被占用、摘不掉），然后：概览 → 长按「加载」按钮 0.65 秒（或在 KernelSU 模块卡片上点「执行 / Action」）。日志里应出现 <code>insmod ... rc=0</code>；如果「SCM VMID 修复」开着，前面还会有一行 <code>rmmod gunyah_qcom rc=0</code>。</li>
-          <li><b>确认这几个值</b>：修复模块=已加载、原厂 gunyah_qcom=已卸载、THP=<code>advise / madvise</code>、<code>scm_fix=1</code>、<code>kvcalloc=1</code>、<code>blocked=0</code>、<code>/dev/gunyah</code>=存在。哪一项不对，就点「系统状态」卡片标题旁的问号看原因。</li>
+          <li><b>确认这几个值</b>：修复模块=已加载、原厂 gunyah_qcom=已卸载、THP=<code>advise / madvise</code>、<code>scm_fix=1</code>、<code>kvcalloc=1</code>、<code>parcel_split=1</code>、<code>blocked=0</code>、<code>/dev/gunyah</code>=存在。哪一项不对，就点「系统状态」卡片标题旁的问号看原因。</li>
           <li><b>跑一次你的虚拟机</b>（DroidVM / AndnuxVM 都行）。能进系统就是成功；起不来就切到「日志 → 内核日志」，按 <code>-12</code> / <code>-22</code> / <code>-19</code> / <code>MEM_ACCEPT 0x9</code> 对照问号里的表处理。</li>
           <li><b>满意后再打开「开机自动加载」</b>，以后重启就不用管了。想回退：KernelSU 卸载模块 + 重启。</li>
         </ol>
@@ -425,14 +437,15 @@
     <div class="card">
       <div class="card-title">总体说明</div>
       <div class="doc">
-        <p>这是一个<b>内核模块 + KernelSU 模块</b>，专门解决高通 8 Gen 3（SM8650，K80 代号 <code>zorn</code>）在 <code>android14-6.1</code> 内核上跑虚拟机时的三类失败：</p>
+        <p>这是一个<b>内核模块 + KernelSU 模块</b>，专门解决高通 8 Gen 3（SM8650，K80 代号 <code>zorn</code>）在 <code>android14-6.1</code> 内核上跑虚拟机时的四类失败：</p>
         <ol>
           <li><b>内存要不到</b>：客人内存 ≥ 4GB 时，内核需要一块约 10MB 的物理连续内存来存页指针数组，手机跑一会儿就碎得拿不出来 → <code>os error 12</code>。</li>
-          <li><b>安全侧拒绝</b>：两个不同环节。<code>-19</code> 是 Gunyah 资源管理器拒绝「启动 VM」；<code>-22</code> 是把内存保护权交给虚拟机时，高通安全侧（SCM）拒绝这次移交。</li>
+          <li><b>启动被拒（VMID）</b>：来源 VMID 写死成 HLOS 或没折算管理号，资源管理器直接拒绝启动 → <code>-19</code>。K80 实测没有这个症状。</li>
+          <li><b>大块移交被拒</b>：一整段物理连续内存超过约 4GiB 时，SCM 不接受单次 assign → <code>-22</code>。能不能起来取决于当时内存连不连续，所以同一台机时好时坏。</li>
           <li><b>大页凑不齐</b>：<code>--hugepages</code> 需要 2MB 连续页，内核 THP 没开就凑不出来，客人签收内存时返回 <code>MEM_ACCEPT 0x9</code>（拒绝）。</li>
         </ol>
-        <p>上面三类由 <code>.ko</code> 自己处理：加载时替换内核函数（kprobe）、替换内存移交回调、改内核参数。模块还会在开机做另外两件事（上游原设计的一部分）：注入 <code>ro.boot.hypervisor.*</code> 三个属性，以及由 KernelSU 注入一条 SELinux 规则，让 AVF / crosvm 在 Enforcing 下能正常拿到 <code>/dev/gunyah</code> 与内存锁权限。</p>
-        <p>所有开关<b>默认等于上游原样</b>，改动任何一个只是为了把某个修复<b>单独关掉</b>做对照，不需要重新编译。</p>
+        <p>上面四类由 <code>.ko</code> 自己处理：加载时替换内核函数（kprobe）、替换内存移交回调、改内核参数。模块还会在开机做另外两件事（上游原设计的一部分）：注入 <code>ro.boot.hypervisor.*</code> 三个属性，以及由 KernelSU 注入一条 SELinux 规则，让 AVF / crosvm 在 Enforcing 下能正常拿到 <code>/dev/gunyah</code> 与内存锁权限。</p>
+        <p>除新增的「大块内存切片」外，其余开关<b>默认等于上游原样</b>；改动任何一个只是为了把某个修复<b>单独关掉</b>做对照，不需要重新编译。</p>
       </div>
     </div>
 
@@ -578,13 +591,28 @@
     <p><span class="h">它针对的问题</span>原厂 <code>gunyah_qcom.c</code> 在移交内存保护权时，把来源 VMID 写死成 HLOS，也不把大于 <code>0x3F</code> 的编号折算成管理号 <code>0x3A</code>。部分 8 Gen 3 机器因此起不来：</p>
     <ul>
       <li><code>misc gunyah: Failed to start VM: -19</code>（启动被资源管理器拒绝）</li>
-      <li><code>qcom_scm: Assign memory protection call failed -22</code> 紧跟 <code>gunyah_share: mem_share FAILED ret=-22</code>（移交给安全侧时被拒）</li>
+      <li><code>qcom_scm: Assign memory protection call failed -22</code>（<b>旧归因</b>：早期版本把它算在 VMID 头上；K80 实测证明是「单次移交的块太大」，由下面的「大块内存切片」处理）</li>
     </ul>
     <p><span class="h">这项做了什么</span>先摘掉原厂模块，再注册自己的回调：用 <code>gh_rm_get_vmid()</code> 取<b>真实的自己</b>的 VMID，大于 <code>0x3F</code> 的折成 <code>0x3A</code>，回滚/回收时把所有权交回 HLOS。</p>
-    <p><span class="h">关掉</span>保留原厂 <code>gunyah_qcom</code>，本模块只做「大内存修复」。</p>
+    <p><span class="h">关掉</span>保留原厂 <code>gunyah_qcom</code>，本模块只做「大内存修复」；<b>「大块内存切片」也随之失效</b>，因为切片实现挂在这个被接管的回调里。</p>
     <p><span class="h">为什么关掉必须重启</span>原厂 <code>gunyah_qcom.ko</code> 只放在 vendor_boot 的 ramdisk 里，运行中的文件系统上没有这个文件；一旦 <code>rmmod</code>，就装不回来。所以要改回原厂，只能重启让系统重新加载。反过来「开启」不需要重启：卸载再加载即可（会中断正在跑的虚拟机）。</p>
-    <p><span class="h">K80 的实测（重要）</span>这台机器上 <code>pseudo</code> 保护模式在 2GB 客人内存时移交是<b>成功</b>的，只有 5120MB 报 <code>-22</code>。所以 <code>-22</code> 到底是「VMID 不对」还是「单次移交的块太大」还没定论 —— 这个开关正好用来做对照：关掉它再跑 5120MB，如果照样 <code>-22</code>，说明与 VMID 无关。</p>
+    <p><span class="h">K80 的实测（重要）</span>这台机器<b>没有</b> VMID 症状：同一个 <code>pseudo</code> 模式 2GB 能过，说明来源 VMID 是对的。<code>-22</code> 另有所指——是「单次移交的块超过约 4GiB」，由下面那个「大块内存切片」开关处理。所以这个开关在 K80 上不是必需项，留着是为了跟上游保持一致、以及万一别的机器真遇到 <code>-19</code>。</p>
     <p><span class="h">对别的 app</span>接管后全局生效。DroidVM 若也装了类似的 SCM 修复，别两份一起上。</p>
+  </div>
+
+  <div id="help-parcel" data-title="大块内存切片（SCM assign）">
+    <div class="when reload"><span class="tag">重载</span>改完要在概览页「卸载 → 再加载」（或重启）才生效；依赖「SCM VMID 修复」开着</div>
+    <p><span class="h">不开会出现的现象与报错</span>客人内存较大（≥4GB）时，crosvm 在「build the vm」阶段直接退出，界面黑屏或一闪回主页面。日志里是：</p>
+    <ul>
+      <li><code>qcom_scm: Assign memory protection call failed -22</code></li>
+      <li><code>misc gunyah: Failed to lend parcel 0: -22</code></li>
+      <li>crosvm：<code>failed to initialize virtual machine Invalid argument (os error 22)</code></li>
+    </ul>
+    <p><span class="h">为什么要切片</span>内核 <code>vm_mgr_mm.c</code> 会把<b>物理连续</b>的页合并成一条 mem_entry（判据就一句 <code>pfn+1 == pfn</code>），而 <code>gunyah_qcom.c</code> 对每条 entry 只调用一次 <code>qcom_scm_assign_mem()</code>。SM8650 的 SCM 固件不接受单次覆盖约 <b>4GiB</b> 以上的 assign，内核又把它统一转成 <code>-EINVAL</code>，所以你在 crosvm 里只能看到 <code>os error 22</code>。</p>
+    <p><span class="h">为什么同一台机时好时坏</span>能不能起来，取决于这次那 5GB 在宿主内存里<b>是不是连成一片</b>：连成一片 → 合成一条 ~5GB 的 entry → 必挂；碎成很多段 → 每段都小于 4GiB → 能过。所以「重启后第一次失败、用一会儿又能起」不是玄学，是内存布局变了。</p>
+    <p><span class="h">这项做了什么</span>在接管的 platform ops 里，把每条超过 <code>parcel_max_mb</code>（默认 2048 MiB）的 entry 拆成多次 assign 提交；任一失败时，把<b>已经提交的片段</b>按同样的粒度精确交回 HLOS，不留下半交出去的内存。和宿主内存是否连续完全无关。</p>
+    <p><span class="h">关掉</span>恢复上游行为：一条 entry 一次 assign。≥4GB 的客人又回到「看运气」。只建议做对照实验时关。</p>
+    <p><span class="h">对别的 app</span>全局生效。DroidVM 也走同一个内核接口，所以同样能受益；不要在别的 app 里再重复装同类切片模块。</p>
   </div>
 
   <div id="help-thp" data-title="shmem 大页（advise）">
@@ -645,7 +673,7 @@
       <li><code>rmmod ... rc=1</code> / <code>Resource busy</code>：原厂模块还被占用（通常虚拟机在跑），先停虚拟机。</li>
       <li>输出含 <code>File exists</code>：已经有别的模块注册了同一批回调（原厂没摘干净，或另一个同类模块先加载了，内核返回 -EEXIST）。</li>
       <li>输出含 <code>No such device</code>：本机不是 Qualcomm Gunyah 扩展环境（内核返回 -ENODEV）。</li>
-      <li>输出含 <code>Unknown symbol</code> / <code>No such file or directory</code>：找不到需要的内部符号（-ENOENT）。若两个修复开关都关掉，加载会直接返回 <code>-EINVAL</code>。</li>
+      <li>输出含 <code>Unknown symbol</code> / <code>No such file or directory</code>：找不到需要的内部符号（-ENOENT）。若「大内存修复」和「SCM VMID 修复」都关掉，脚本会直接跳过加载并打印「跳过加载」，不会真的 insmod。</li>
       <li><code>blocked</code>：防砖保护已触发（上次加载卡住），先去概览页清除标记。</li>
     </ul>
     <p><span class="h">二、内核日志（dmesg，只筛 gunyah / gh_rm / avc 相关）</span>虚拟机起不来的真正原因基本都在这。按错误号对号入座：</p>
@@ -723,7 +751,7 @@
     if (!isNative()) {
       return Promise.resolve({
         code: 0,
-        stdout: "kernel=6.1.157-android14-11-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nscm_fix=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=0\nmem_avail_mb=2084\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
+        stdout: "kernel=6.1.157-android14-11-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nscm_fix=1\nparcel_split=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=0\nmem_avail_mb=2084\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
         stderr: ""
       });
     }
@@ -801,6 +829,7 @@
     $("chkAuto").checked = st.auto === "1";
     $("chkKv").checked = st.kvcalloc !== "0";
     $("chkScm").checked = st.scm_fix !== "0";
+    $("chkSplit").checked = st.parcel_split !== "0";
     $("chkThp").checked = st.thp_cfg !== "0";
     $("chkUnprot").checked = st.unprot_prop === "1";
     $("chkDebug").checked = st.debug === "1";
@@ -992,6 +1021,17 @@
       : 'mkdir -p "$DATA" && touch "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
       showToast(on ? "已开启：需重启才会接管 gunyah_qcom" : "已关闭：需重启才会回到原厂 gunyah_qcom");
+      refreshStatus();
+    });
+  });
+
+  $("chkSplit").addEventListener("change", function (e) {
+    var on = e.target.checked;
+    var cmd = on
+      ? 'rm -f "$DATA/no_parcel_split" && printf "%s [webui] parcel_split=1\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
+      : 'mkdir -p "$DATA" && touch "$DATA/no_parcel_split" && printf "%s [webui] parcel_split=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
+    runShell(cmd).then(function () {
+      showToast(on ? "parcel_split=1（卸载再加载后生效）" : "parcel_split=0（卸载再加载后生效）");
       refreshStatus();
     });
   });

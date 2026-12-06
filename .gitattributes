@@ -1,0 +1,2 @@
+# Keep shell scripts LF in the repo so they stay executable on device
+*.sh text eol=lf
