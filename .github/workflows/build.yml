@@ -23,7 +23,7 @@ jobs:
     name: Build gunyah_qcom_fix.ko (android14-6.1)
     runs-on: ubuntu-latest
     container:
-      image: ${{ github.event.inputs.ddk_image || 'ghcr.io/ylarod/ddk-min:android14-6.1-20260313' }}
+      image: "${{ github.event.inputs.ddk_image || 'ghcr.io/ylarod/ddk-min:android14-6.1-20260313' }}"
       options: --privileged
     steps:
       - uses: actions/checkout@v4
