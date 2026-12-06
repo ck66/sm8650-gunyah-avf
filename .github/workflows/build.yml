@@ -7,6 +7,10 @@ on:
         description: "Optional tag name to publish a GitHub Release (leave empty for artifacts only)"
         required: false
         default: ""
+      ddk_image:
+        description: "DDK build image (default: pinned android14-6.1-20260313)"
+        required: false
+        default: ""
   push:
     tags:
       - "v*"
@@ -19,7 +23,7 @@ jobs:
     name: Build gunyah_qcom_fix.ko (android14-6.1)
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/ylarod/ddk-min:android14-6.1-20260313
+      image: ${{ github.event.inputs.ddk_image || 'ghcr.io/ylarod/ddk-min:android14-6.1-20260313' }}
       options: --privileged
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +47,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gunyah_qcom_fix-android14-6.1
+          name: gunyah_qcom_fix-android14-6.1-k80
           path: out/android14-6.1/gunyah_qcom_fix.ko
 
   package-and-release:
@@ -55,7 +59,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: gunyah_qcom_fix-android14-6.1
+          name: gunyah_qcom_fix-android14-6.1-k80
           path: module/bin/android14-6.1
 
       - name: Resolve version and package ZIP
@@ -73,7 +77,7 @@ jobs:
           chmod 0755 module/post-fs-data.sh module/service.sh module/action.sh module/customize.sh module/uninstall.sh module/test_avf.sh
 
           mkdir -p dist
-          ZIP_NAME="avf-gunyah-sm8650-${VER}-android14-6.1.zip"
+          ZIP_NAME="avf-gunyah-k80-${VER}-android14-6.1.zip"
           KO_NAME="gunyah_qcom_fix-${VER}-android14-6.1.ko"
 
           (cd module && zip -r9 "../dist/${ZIP_NAME}" .)
@@ -89,7 +93,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: avf-gunyah-sm8650-release
+          name: avf-gunyah-k80-release
           path: dist/*
 
       - name: Publish GitHub Release
@@ -100,7 +104,8 @@ jobs:
           name: ${{ steps.pkg.outputs.version }}
           generate_release_notes: true
           body: |
-            Out-of-tree `gunyah_qcom_fix.ko` and KernelSU / ReSukiSU / Magisk module for Snapdragon 8 Gen 3 (`SM8650`) on `android14-6.1` GKI kernels.
+            Out-of-tree `gunyah_qcom_fix.ko` 与 KernelSU / ReSukiSU / Magisk 模块，面向 Redmi K80（`zorn`，`6.1.157-android14-11-mi`，`android14-6.1` KMI）。
+            功能与上游 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 完全一致：SCM VMID 修复（替换 `gunyah_qcom`）+ kvcalloc 大内存修复 + hypervisor 属性 + shmem THP + SELinux 规则。
 
             ### Assets
             - `${{ steps.pkg.outputs.zip_name }}`: Flashable KernelSU / ReSukiSU / Magisk module ZIP.

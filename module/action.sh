@@ -4,7 +4,7 @@
 
 MODDIR=${MODDIR:-${0%/*}}
 
-echo "=== AVF Gunyah Fix (SM8650) ==="
+echo "=== AVF Gunyah Fix (SM8650 / K80) ==="
 sh "$MODDIR/post-fs-data.sh"
 sh "$MODDIR/service.sh" install
 echo ""

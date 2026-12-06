@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Runs early in post-fs-data before system_server & virtualizationservice start.
 
-DATA=${DATA:-/data/adb/avf_gunyah_sm8650}
+DATA=${DATA:-/data/adb/avf_gunyah_k80}
 LOG=$DATA/avf.log
 mkdir -p "$DATA"
 

@@ -2,6 +2,17 @@
 
 Out-of-tree GKI kernel module (`gunyah_qcom_fix.ko`) and KernelSU / ReSukiSU / Magisk module to enable the Android Virtualization Framework (AVF) and fix Gunyah VM startup on Qualcomm Snapdragon 8 Gen 3 (`SM8650`) devices running `android14-6.1` GKI kernels without recompiling `boot.img`.
 
+
+> **本 fork：面向 Redmi K80（`zorn`）**。功能与上游 `KhanhNguyen9872/sm8650-gunyah-avf` v1.3.0 **完全一致**——同样的 LKM（SCM VMID 修复 + kvcalloc 劫持）、同样的 `post-fs-data.sh` hypervisor 属性、同样的 shmem THP 设置、同样的 SELinux 规则、同样的 WebUI 与 bootloop guard。只改了与设备相关的部分：模块 id/名称、数据目录（`/data/adb/avf_gunyah_k80`）、构建产物命名、以及 README 里的机型说明。
+>
+> K80 实测环境：
+> - 内核 `6.1.157-android14-11-g2de7246565ac-mi`（`android14-6.1` KMI，`pre-6.6 host kernel`）
+> - `gunyah_qcom` 是可卸载 LKM（`/proc/modules` 里 refcount=0，无其它模块依赖它）→ 上游 `rmmod gunyah_qcom` + 接管 platform ops 的流程可用
+> - 小米开源 `MiCode/Xiaomi_Kernel_OpenSource` 分支 `bsp-zorn-v-oss`（6.1.68）里，`vm_mgr_mm.c` 仍是 `kcalloc`，`gunyah_qcom.c` 也仍是上游那套旧写法（`src = BIT_ULL(QCOM_SCM_VMID_HLOS)`）；其 `struct gh_vm_mem` 与本仓库 `src/vm_mgr_internal.h` **逐字段一致**
+> - 同一台机器上，`pseudo` 保护模式在 guest RAM 2048MB 时 SCM assign 通过、5120MB 时报 `Assign memory protection call failed -22`；`--protected-vm-without-firmware` 5120MB 可正常引导
+>
+> 构建：直接用下面的 DDK 容器（默认 `android14-6.1-20260313`）；如遇 `disagrees about version of symbol`，可在 Actions 里把 `ddk_image` 换成更新的 tag（如 `android14-6.1-20261202`）重跑。
+
 ## Problem Summary
 
 On `SM8650` devices running `android14-6.1`, the Gunyah hypervisor (`hyp.mbn`) runs at EL2 and `/dev/gunyah` is present, but AVF and user-space VMMs (`crosvm`, `virtmgr`) typically fail for three reasons:
@@ -53,7 +64,7 @@ To test the kernel module manually without rebooting:
 su -c "rmmod gunyah_qcom; insmod /data/local/tmp/gunyah_qcom_fix.ko debug_log=1 && dmesg | grep gunyah_qcom_fix"
 ```
 
-Runtime logs and bootloop guard state are stored in `/data/adb/avf_gunyah_sm8650/`. If the loader is blocked after a crash, reset the guard with:
+Runtime logs and bootloop guard state are stored in `/data/adb/avf_gunyah_k80/`. If the loader is blocked after a crash, reset the guard with:
 
 ```sh
 su -c "sh /data/adb/modules/avf_gunyah_sm8650/service.sh reset"

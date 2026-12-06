@@ -4,7 +4,7 @@
 
 echo "=== 1. MODULE & LOG STATUS ==="
 lsmod | grep -E "^(gunyah_qcom|gunyah_qcom_fix) "
-tail -n 15 /data/adb/avf_gunyah_sm8650/avf.log 2>/dev/null
+tail -n 15 /data/adb/avf_gunyah_k80/avf.log 2>/dev/null
 
 echo "=== 2. HYPERVISOR PROPS & DEV ==="
 getprop | grep -iE "ro\.boot\.hypervisor"

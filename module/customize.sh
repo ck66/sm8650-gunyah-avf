@@ -3,7 +3,7 @@
 
 SKIPUNZIP=0
 
-ui_print "- AVF Gunyah Fix (SM8650 / android14-6.1)"
+ui_print "- AVF Gunyah Fix (SM8650 / K80 / android14-6.1)"
 ui_print "- Kernel: $(uname -r)"
 
 if [ ! -c /dev/gunyah ]; then
@@ -24,7 +24,7 @@ else
     ui_print "! Warning: gunyah_qcom_fix.ko not bundled (props + sepolicy only)"
 fi
 
-DATA=/data/adb/avf_gunyah_sm8650
+DATA=/data/adb/avf_gunyah_k80
 mkdir -p "$DATA"
 rm -f "$DATA/blocked" "$DATA/insmod"
 

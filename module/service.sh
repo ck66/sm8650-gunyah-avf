@@ -1,10 +1,10 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Late-start service and control script for AVF Gunyah Fix (SM8650).
+# Late-start service and control script for AVF Gunyah Fix (SM8650 / K80).
 # Implements _patchHarmony-style auto-load gate, THP shmem tuning, and bootloop guard.
 
 MODDIR=${MODDIR:-${0%/*}}
-DATA=${DATA:-/data/adb/avf_gunyah_sm8650}
+DATA=${DATA:-/data/adb/avf_gunyah_k80}
 LOG=$DATA/avf.log
 AUTO=$DATA/auto
 DEBUG=$DATA/debug
