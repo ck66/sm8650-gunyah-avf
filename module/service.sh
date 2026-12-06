@@ -94,7 +94,7 @@ load_lkm() {
 
     if is_loaded gunyah_qcom_fix; then
         log "gunyah_qcom_fix already loaded"
-        printf 'already loaded\n'
+        printf '已加载（无需重复加载）\n'
         return 0
     fi
 
@@ -107,14 +107,14 @@ load_lkm() {
 
     if [ -f "$BLOCK" ]; then
         log "blocked due to previous insmod crash; clear guard first"
-        printf 'blocked\n' >&2
+        printf '加载已被防砖保护暂停，请先执行 service.sh reset\n' >&2
         return 1
     fi
 
     ko=$(find_ko)
     if [ -z "$ko" ] || [ ! -f "$ko" ]; then
         log "gunyah_qcom_fix.ko not found under $MODDIR/bin"
-        printf 'missing gunyah_qcom_fix.ko\n' >&2
+        printf '找不到 gunyah_qcom_fix.ko\n' >&2
         return 1
     fi
 
@@ -155,7 +155,7 @@ load_lkm() {
     fi
 
     [ -c /dev/gunyah ] && chmod 0666 /dev/gunyah 2>/dev/null
-    printf 'loaded %s (%s)\n' "${ko##*/}" "$dparam"
+    printf '已加载 %s（参数：%s）\n' "${ko##*/}" "$dparam"
     return 0
 }
 
@@ -163,7 +163,7 @@ unload_lkm() {
     local out rc
     LOG_TAG="manual"
     if ! is_loaded gunyah_qcom_fix; then
-        printf 'not loaded\n'
+        printf '未加载\n'
         return 0
     fi
     out=$(rmmod gunyah_qcom_fix 2>&1)
@@ -262,7 +262,7 @@ case "${1:-boot}" in
         print_status
         ;;
     *)
-        printf 'usage: service.sh [boot|install|unload|thp|drop_caches|reset|status]\n' >&2
+        printf '用法：service.sh [boot|install|unload|thp|drop_caches|reset|status]\n' >&2
         exit 2
         ;;
 esac

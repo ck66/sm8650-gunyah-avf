@@ -3,25 +3,25 @@
 
 SKIPUNZIP=0
 
-ui_print "- AVF Gunyah Fix (SM8650 / K80 / android14-6.1)"
-ui_print "- Kernel: $(uname -r)"
+ui_print "- Gunyah K80 修复模块（SM8650 / android14-6.1）"
+ui_print "- 当前内核：$(uname -r)"
 
 if [ ! -c /dev/gunyah ]; then
-    ui_print "! Warning: /dev/gunyah not found"
+    ui_print "! 警告：找不到 /dev/gunyah 设备节点"
 fi
 
 KREL=$(uname -r)
 KVER=$(printf '%s' "$KREL" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
 KTAG=$(printf '%s' "$KREL" | sed -n 's/.*\(android[0-9][0-9]*\).*/\1/p')
 
-ui_print "- Detected KMI: ${KTAG:-unknown}-${KVER:-unknown}"
+ui_print "- 检测到 KMI：${KTAG:-未知}-${KVER:-未知}"
 
 if [ -f "$MODPATH/bin/${KTAG}-${KVER}/gunyah_qcom_fix.ko" ]; then
-    ui_print "- Matched LKM: bin/${KTAG}-${KVER}/gunyah_qcom_fix.ko"
+    ui_print "- 匹配到模块：bin/${KTAG}-${KVER}/gunyah_qcom_fix.ko"
 elif [ -f "$MODPATH/bin/android14-6.1/gunyah_qcom_fix.ko" ]; then
-    ui_print "- Using default LKM: bin/android14-6.1/gunyah_qcom_fix.ko"
+    ui_print "- 使用默认模块：bin/android14-6.1/gunyah_qcom_fix.ko"
 else
-    ui_print "! Warning: gunyah_qcom_fix.ko not bundled (props + sepolicy only)"
+    ui_print "! 警告：安装包里没有 gunyah_qcom_fix.ko（只剩属性与 SELinux 规则）"
 fi
 
 DATA=/data/adb/avf_gunyah_k80
@@ -35,5 +35,5 @@ set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/test_avf.sh" 0 0 0755
 
-ui_print "- Defaults: SCM VMID fix=ON, kvcalloc=ON, shmem THP=ON (up to 5GB pVM), debug_log=OFF."
-ui_print "- Auto-load on boot is OFF by default. Test via WebUI, then enable Auto-load."
+ui_print "- 默认值：SCM VMID 修复=开、大内存修复=开、shmem 大页=开、调试日志=关。"
+ui_print "- 开机自动加载默认关闭：先用 WebUI 或 Action 手动加载确认没问题，再打开自动加载。"

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>AVF Gunyah Fix (SM8650)</title>
+<title>Gunyah K80 修复模块</title>
 <style>
   :root {
     --bg: #0f1115;
@@ -22,7 +22,7 @@
     --err-dim: rgba(239, 91, 91, 0.16);
     --radius: 14px;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
 
   @media (prefers-color-scheme: light) {
@@ -56,7 +56,7 @@
     color: var(--text);
     font-family: var(--sans);
     font-size: 14px;
-    line-height: 1.45;
+    line-height: 1.5;
   }
 
   .wrap {
@@ -94,8 +94,6 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     white-space: nowrap;
   }
   .pill.ok { background: var(--ok-dim); color: var(--ok); }
@@ -105,7 +103,7 @@
 
   .tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
     padding: 4px;
     background: var(--surface);
@@ -120,7 +118,7 @@
     color: var(--muted);
     font: inherit;
     font-weight: 600;
-    padding: 9px 12px;
+    padding: 9px 8px;
     border-radius: 8px;
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
@@ -146,8 +144,7 @@
     margin: 0 0 10px;
     font-size: 12px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     color: var(--muted);
   }
 
@@ -324,7 +321,7 @@
     border-radius: 10px;
     font-family: var(--mono);
     font-size: 11.5px;
-    line-height: 1.5;
+    line-height: 1.55;
     color: var(--text);
     overflow-x: auto;
     white-space: pre-wrap;
@@ -335,6 +332,52 @@
 
   #vmOutWrap { display: none; margin-top: 10px; }
   #vmOutWrap.show { display: block; }
+
+  .note {
+    margin: 2px 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .note > summary {
+    cursor: pointer;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    list-style: none;
+  }
+  .note > summary::-webkit-details-marker { display: none; }
+  .note > summary::before { content: "▸ "; }
+  .note[open] > summary::before { content: "▾ "; }
+  .note-body {
+    padding: 0 12px 12px;
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+  .note-body p { margin: 6px 0; }
+  .note-body ul, .note-body ol { margin: 6px 0; padding-left: 18px; }
+  .note-body li { margin: 4px 0; }
+  .note-body code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0 4px;
+    word-break: break-all;
+  }
+  .note-body .h {
+    display: block;
+    margin: 8px 0 2px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .ok-t { color: var(--ok); font-weight: 700; }
+  .warn-t { color: var(--warn); font-weight: 700; }
+  .err-t { color: var(--err); font-weight: 700; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
 
   .toast {
     position: fixed;
@@ -365,135 +408,333 @@
 <div class="wrap">
   <header>
     <div class="title-block">
-      <h1>AVF Gunyah Fix</h1>
+      <h1>Gunyah K80 修复模块</h1>
       <div class="sub" id="hdrKernel">SM8650 / android14-6.1</div>
     </div>
-    <span class="pill muted" id="hdrStatus">Checking</span>
+    <span class="pill muted" id="hdrStatus">读取中</span>
   </header>
 
   <div class="banner" id="blockedBanner">
-    <div><strong>Bootloop guard active.</strong> A previous boot-time <code>insmod</code> did not return, so automatic loading is paused.</div>
+    <div><strong>防砖保护已触发。</strong>上一次开机执行 <code>insmod</code> 没有返回（可能卡死），自动加载已被暂停。确认手机能正常使用后，可以清除这个标记。</div>
     <div class="banner-actions">
-      <button class="btn danger" id="btnClearBlock" type="button">Clear Block Guard</button>
+      <button class="btn danger" id="btnClearBlock" type="button">清除防砖标记</button>
     </div>
   </div>
 
   <div class="tabs" role="tablist">
-    <button class="tab active" data-tab="overview" type="button">Overview</button>
-    <button class="tab" data-tab="logs" type="button">Logs</button>
+    <button class="tab active" data-tab="overview" type="button">概览</button>
+    <button class="tab" data-tab="logs" type="button">日志</button>
+    <button class="tab" data-tab="guide" type="button">说明</button>
   </div>
 
   <section class="panel active" id="panel-overview">
     <div class="card">
-      <div class="card-title">Kernel Module Control</div>
+      <div class="card-title">内核模块控制</div>
       <button class="hold-btn" id="holdBtn" type="button">
-        <span id="holdLabel">Hold to Load gunyah_qcom_fix.ko</span>
+        <span id="holdLabel">长按加载 gunyah_qcom_fix.ko</span>
       </button>
-      <div class="hold-hint" id="holdHint">Press and hold for 0.65s to replace stock gunyah_qcom</div>
+      <div class="hold-hint" id="holdHint">按住 0.65 秒：卸载原厂 gunyah_qcom 并换成修复版</div>
+      <details class="note">
+        <summary>加载 / 卸载到底做了什么？点开看</summary>
+        <div class="note-body">
+          <p><span class="h">加载（加载箭头朝上时）</span>
+          依次执行三步：① 设置 THP（见下面「shmem 大页」开关）；② <code>rmmod gunyah_qcom</code> 把原厂模块从内存里摘掉；③ <code>insmod gunyah_qcom_fix.ko</code> 换上我们的版本，并按开关传入 <code>debug_log</code> / <code>fix_large_mem</code> / <code>scm_fix</code> 三个参数。</p>
+          <p><span class="h">卸载（按钮变成橙色时）</span>
+          只做 <code>rmmod gunyah_qcom_fix</code>，把我们注册的回调撤掉。注意：如果 <code>scm_fix=1</code>，此时原厂 <code>gunyah_qcom</code> 已经被摘掉了，卸载后<b>没有任何模块接管内存共享</b>，虚拟机一定起不来 —— 所以卸载只是排障手段，之后要么重新加载，要么重启。</p>
+          <p><span class="h">为什么要长按</span>
+          这一步会让正在运行的虚拟机直接崩掉（内存共享的接管者被换掉），长按是防误触。</p>
+        </div>
+      </details>
     </div>
 
     <div class="card">
-      <div class="card-title">Options</div>
+      <div class="card-title">开关</div>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">Auto-load on boot</div>
-          <div class="toggle-desc">Load gunyah_qcom_fix.ko automatically in service.sh</div>
+          <div class="toggle-label">开机自动加载</div>
+          <div class="toggle-desc">重启后由 service.sh 自动完成加载，不用每次手点</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkAuto">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>开着 / 关着分别会怎样？点开看</summary>
+        <div class="note-body">
+          <p><span class="h">它解决什么问题</span>
+          模块只在内存里有效，<b>每次重启都会回到原厂状态</b>。不开自动加载，重启后 5GB 级别的客人内存又会报 <code>os error 12</code>，必须手动点一次 Action 或长按加载。</p>
+          <p><span class="h">开</span>开机 <code>late_start</code> 阶段自动执行一遍加载流程（先 THP，再 rmmod + insmod）。</p>
+          <p><span class="h">关</span>只有你手动长按 / 点 Action 才加载。首次安装默认关闭，这是上游的安全默认值：先手动确认能加载、能起虚拟机，再开自动。</p>
+          <p><span class="h">怕变砖？</span>模块带防砖保护：开机 insmod 之前先写一个标记文件，insmod 正常返回就删掉；如果它卡住，下次开机会看到标记还在，就自动跳过加载并在页面顶部提示，不会无限重启。</p>
+          <p><span class="h">对别的 app 的影响</span>模块是内核级的，一旦加载对<b>所有</b> app 生效（DroidVM、AndnuxVM 都受益）。所以不需要也不应该在别的 app 里再开一份同类功能。</p>
+        </div>
+      </details>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">Large guest RAM fix (&gt;2 GB)</div>
-          <div class="toggle-desc">Enable kvcalloc kprobe hijack in gh_vm_mem_alloc/reclaim</div>
+          <div class="toggle-label">大内存修复（客人内存 &gt; 2 GB）</div>
+          <div class="toggle-desc">kprobe 接管 gh_vm_mem_alloc / reclaim，把 kcalloc 换成 kvcalloc</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkKv">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>这是本模块最核心的一项，点开看症状与原理</summary>
+        <div class="note-body">
+          <p><span class="h">不开会出现什么</span>
+          给虚拟机分配 4~5GB 内存时，crosvm 在「build the vm」阶段直接退出，界面上就是黑屏或者一闪回到主页面。日志里的典型行：</p>
+          <ul>
+            <li><code>GUNYAH-SHARE-BLOB: ... FAILED after 145ms: Out of memory (os error 12)</code></li>
+            <li><code>GH_VM_SET_USER_MEM_REGION failed</code> / <code>GH_VM_ANDROID_LEND_USER_MEM failed</code></li>
+            <li>dmesg：<code>gunyah_share: mem_alloc FAILED ret=-12</code></li>
+          </ul>
+          <p><span class="h">为什么会这样（8 Gen 3 的坑）</span>
+          原厂 <code>vm_mgr_mm.c</code> 用 <code>kcalloc()</code> 分配「页指针数组」：5GB ÷ 4KB = 130 万个指针 × 8 字节 ≈ <b>10MB 必须物理连续</b>（order-12）。手机用一会儿内存就碎了，拿不到这么大的连续块，于是 ENOMEM。4GB 客人要 8MB 连续，同样大概率失败。</p>
+          <p><span class="h">这项做了什么</span>
+          用 kprobe 把 <code>gh_vm_mem_alloc</code> / <code>gh_vm_mem_reclaim</code> 整个替换成等价实现，只把 <code>kcalloc</code>/<code>kfree</code> 换成 <code>kvcalloc</code>/<code>kvfree</code>（要不到连续内存时退回 vmalloc 的不连续页）。功能完全等价，只是不再要求物理连续。</p>
+          <p><span class="h">关掉</span>≤2GB 的客人内存还能跑；≥4GB 必挂 <code>os error 12</code>。除非你在排查问题，否则不建议关。</p>
+          <p><span class="h">对别的 app</span>这是<b>全局</b>的内核行为改动。DroidVM 里如果也有「gunyah kvcalloc fix」这类模块开关，建议<b>关掉那一份</b>：两个模块会对同一个内核函数各挂一个 kprobe，虽然先注册的生效、后注册的挂着不干活，但日志里会分不清到底是谁在起作用。</p>
+        </div>
+      </details>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">SCM VMID fix (replace gunyah_qcom)</div>
-          <div class="toggle-desc">Off keeps stock gunyah_qcom and only runs the large-RAM fix (reboot to switch)</div>
+          <div class="toggle-label">SCM VMID 修复（替换原厂 gunyah_qcom）</div>
+          <div class="toggle-desc">改用真实 VMID 做内存移交；关闭则保留原厂模块，只留大内存修复</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkScm">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>这项最容易搞错，点开看症状与坑</summary>
+        <div class="note-body">
+          <p><span class="h">它针对的问题</span>
+          原厂 <code>gunyah_qcom.c</code> 在做「内存保护权移交」时把来源 VMID 写死成 HLOS，也不把大于 <code>0x3F</code> 的 VMID 折算成 RM 管理号 <code>0x3A</code>。部分 8 Gen 3 机器因此起不来：</p>
+          <ul>
+            <li><code>misc gunyah: Failed to start VM: -19</code>（VM_START 被资源管理器拒绝）</li>
+            <li><code>qcom_scm: Assign memory protection call failed -22</code> 紧跟着 <code>gunyah_share: mem_share FAILED ret=-22</code>（内存移交给 SCM 时被拒）</li>
+          </ul>
+          <p><span class="h">这项做了什么</span>
+          先 <code>rmmod gunyah_qcom</code>，再注册一套自己的回调：用 <code>gh_rm_get_vmid()</code> 取<b>真实的自己</b>的 VMID，大于 <code>0x3F</code> 的折成 <code>0x3A</code>，回滚/回收时把所有权交回 HLOS。</p>
+          <p><span class="h">关掉</span>保留原厂 <code>gunyah_qcom</code>，本模块只做「大内存修复」。<b>切换必须重启</b>：原厂 <code>gunyah_qcom.ko</code> 只存在于 vendor_boot 的 ramdisk 里，运行中 <code>rmmod</code> 之后文件系统里找不到它，装不回来。</p>
+          <p><span class="h">K80 上的实测（重要）</span>
+          这台机器上 <code>pseudo</code> 保护模式在 2GB 客人内存时 SCM 移交是<b>成功</b>的，只有 5120MB 才报 <code>-22</code>。也就是说：<code>-22</code> 到底是「VMID 不对」还是「单次移交的块太大」，在这台机器上还没定论。这个开关正好用来做 A/B：关掉它再跑 5120MB，如果同样 <code>-22</code>，说明跟 VMID 无关。</p>
+          <p><span class="h">对别的 app</span>接管后对全局生效。DroidVM 如果也装了类似「SCM / VMID fix」的模块，别两份一起上。</p>
+        </div>
+      </details>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">Shmem THP (advise)</div>
-          <div class="toggle-desc">Required for 2-5 GB --hugepages VMs to fit in EL2 hyp_region</div>
+          <div class="toggle-label">shmem 大页（advise）</div>
+          <div class="toggle-desc">设 shmem=advise / enabled=madvise，让 2~5GB 的 --hugepages 虚拟机放得下</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkThp">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>不开的典型报错是 MEM_ACCEPT 0x9，点开看</summary>
+        <div class="note-body">
+          <p><span class="h">症状</span>
+          crosvm 日志出现 <code>SHIM: refused MEM_ACCEPT (0x9)</code>、<code>SHIM DIED: the resource manager refused MEM_ACCEPT</code>，或者 2GB 以上 + <code>--hugepages</code> 的虚拟机根本起不来。</p>
+          <p><span class="h">原理</span>
+          <code>--hugepages</code> 要求宿主给出 2MB 连续页，Gunyah 的 EL2 侧还需要把它们拼成一段连续区域。内核 THP 全关（<code>never</code>）时，折叠不出来，交付必然失败。本项把 <code>shmem_enabled</code> 设为 <code>advise</code>、<code>enabled</code> 设为 <code>madvise</code>。</p>
+          <p><span class="h">关掉</span>等于回到 4KB 页，&gt;2GB 的虚拟机基本起不来；小内存（≤2GB）勉强能用。</p>
+          <p><span class="h">对别的 app</span>这是全局内核参数，DroidVM 官方也建议 <code>advise</code>，两边设成一样不会打架。</p>
+        </div>
+      </details>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">Advertise unprotected VM prop</div>
-          <div class="toggle-desc">Set vm.supported=true (off forces Protected VM on SM8650)</div>
+          <div class="toggle-label">放开「非保护 VM」属性</div>
+          <div class="toggle-desc">把 ro.boot.hypervisor.vm.supported 设为 true（默认 false）</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkUnprot">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>开了也不代表能跑非保护 VM，点开看为什么</summary>
+        <div class="note-body">
+          <p><span class="h">它只影响一件事</span>
+          这是开机属性，供 <code>virtualizationservice</code> / virtmgr 之类的 AVF 服务做「自检」。属性是 <code>false</code> 时，这些服务会在调用 crosvm 之前就退出，日志里能看到 <code>vm.supported=false</code> 的抱怨。</p>
+          <p><span class="h">K80 的关键限制</span>
+          高通商用 <code>hyp.mbn</code> 在 EL2 <b>直接拒绝</b>非保护 VM（<code>GH_RM_VM_AUTH_NONE</code>）。真实表现不是报错而是<b>整机卡死</b>（只能长按电源键）。所以把这个属性改成 <code>true</code> 只是让自检通过，<b>不</b>代表能用非保护虚拟机。</p>
+          <p><span class="h">什么时候需要开</span>只有在用 AVF / virtmgr 那套工具（比如 <code>vm run-microdroid</code>）时才需要；直接用 crosvm 跑虚拟机的场景不需要，保持关。<b>千万别</b>因为「放开了属性」就去试 unprotected 模式。</p>
+          <p><span class="h">对别的 app</span>属性是全局的，改了所有 app 读到的都变。改完最好重启一次，服务只在启动时读。</p>
+        </div>
+      </details>
+
       <div class="toggle-row">
         <div>
-          <div class="toggle-label">Kernel debug log</div>
-          <div class="toggle-desc">Pass debug_log=1 to log SCM VMID share/reclaim in dmesg</div>
+          <div class="toggle-label">内核调试日志（debug_log）</div>
+          <div class="toggle-desc">加载时传 debug_log=1，把每次内存移交的 VMID 打出来</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chkDebug">
           <span class="slider"></span>
         </label>
       </div>
+      <details class="note">
+        <summary>排查 -19 / -22 时才需要开，点开看</summary>
+        <div class="note-body">
+          <p><span class="h">开了会多出什么</span>
+          每次内存共享/回收都会往 dmesg 打一行，例如
+          <code>gunyah_qcom_fix: pre_mem_share: self_vmid=0x3b (mapped=0x3a) n_acl=2 dst0=0x3b(mapped=0x3a) ...</code>，
+          失败时还会打 <code>pre_mem_share: assign_mem failed at entry 0/1: -22</code>。</p>
+          <p><span class="h">什么时候开</span>怀疑 VMID 问题（<code>-19</code>/<code>-22</code>）时打开，看完就关掉：它会明显增加 dmesg 噪音，也会略微增加每次内存移交的耗时。</p>
+          <p><span class="h">影响</span>纯日志，不改变功能。参数在下次加载时生效（重载模块或重启）。</p>
+        </div>
+      </details>
     </div>
 
     <div class="card">
-      <div class="card-title">System Status</div>
+      <div class="card-title">系统状态</div>
       <div class="kv">
-        <div class="kv-row"><div class="kv-k">gunyah_qcom_fix</div><div class="kv-v" id="stFix">-</div></div>
-        <div class="kv-row"><div class="kv-k">Stock gunyah_qcom</div><div class="kv-v" id="stStock">-</div></div>
-        <div class="kv-row"><div class="kv-k">/dev/gunyah</div><div class="kv-v" id="stDev">-</div></div>
-        <div class="kv-row"><div class="kv-k">THP (shmem / anon)</div><div class="kv-v" id="stThp">-</div></div>
-        <div class="kv-row"><div class="kv-k">Contiguous 2M/4M free</div><div class="kv-v" id="stContig">-</div></div>
+        <div class="kv-row"><div class="kv-k">修复模块 gunyah_qcom_fix</div><div class="kv-v" id="stFix">-</div></div>
+        <div class="kv-row"><div class="kv-k">原厂 gunyah_qcom</div><div class="kv-v" id="stStock">-</div></div>
+        <div class="kv-row"><div class="kv-k">/dev/gunyah 设备节点</div><div class="kv-v" id="stDev">-</div></div>
+        <div class="kv-row"><div class="kv-k">THP（shmem / anon）</div><div class="kv-v" id="stThp">-</div></div>
+        <div class="kv-row"><div class="kv-k">连续 2M/4M 空闲</div><div class="kv-v" id="stContig">-</div></div>
         <div class="kv-row"><div class="kv-k">hypervisor.version</div><div class="kv-v" id="stPropVer">-</div></div>
         <div class="kv-row"><div class="kv-k">vm / protected_vm</div><div class="kv-v" id="stPropVm">-</div></div>
         <div class="kv-row"><div class="kv-k">SELinux</div><div class="kv-v" id="stSelinux">-</div></div>
       </div>
+      <details class="note">
+        <summary>每一项该怎么读？点开看</summary>
+        <div class="note-body">
+          <ul>
+            <li><b>修复模块</b>：<code>已加载</code>=我们的 .ko 在内存里；<code>未加载</code>=还没换上（重启后没开自动加载就会是这个状态）。</li>
+            <li><b>原厂 gunyah_qcom</b>：显示<code>已卸载</code>是<b>正常</b>的，说明已被我们接管。如果 <code>scm_fix</code> 关着，它应该显示<code>已加载</code>。</li>
+            <li><b>/dev/gunyah</b>：Gunyah 设备节点。<code>缺失</code>说明 hypervisor 或驱动没起来，任何虚拟机都跑不了。</li>
+            <li><b>THP</b>：理想值是 <code>advise / madvise</code>。显示 <code>never</code> 说明大页被关了。</li>
+            <li><b>连续 2M/4M 空闲</b>：从 <code>/proc/buddyinfo</code> 数出来的 order-9/10 空闲块。<b>显示 0 不代表没内存</b>——2MB 页已经被 gh-hugepage-reserve 预留在池里，不在 buddy 里统计。</li>
+            <li><b>hypervisor.version / vm / protected_vm</b>：开机属性，由本模块的 <code>post-fs-data.sh</code> 注入，正常是 <code>gunyah</code> / <code>false</code> / <code>true</code>。</li>
+            <li><b>SELinux</b>：<code>Enforcing</code> 是正常状态；如果日志里出现大量 <code>avc: denied</code> 且虚拟机起不来，才需要关注。</li>
+          </ul>
+        </div>
+      </details>
     </div>
 
     <div class="card">
-      <div class="card-title">Diagnostics</div>
+      <div class="card-title">诊断工具</div>
       <div class="btn-row">
-        <button class="btn" id="btnProps" type="button">Apply AVF Props</button>
-        <button class="btn" id="btnDropCache" type="button">Drop Caches</button>
-        <button class="btn" id="btnVmInfo" type="button">Run vm info</button>
-        <button class="btn" id="btnRefresh" type="button">Refresh</button>
+        <button class="btn" id="btnProps" type="button">重新注入属性</button>
+        <button class="btn" id="btnDropCache" type="button">整理内存</button>
+        <button class="btn" id="btnVmInfo" type="button">查看 VM 列表</button>
+        <button class="btn" id="btnRefresh" type="button">刷新状态</button>
       </div>
       <div id="vmOutWrap">
         <pre class="console" id="vmOut"></pre>
       </div>
+      <details class="note">
+        <summary>这四个按钮分别干什么、什么时候点？点开看</summary>
+        <div class="note-body">
+          <p><span class="h">重新注入属性</span>
+          再跑一次 <code>post-fs-data.sh</code>，把 <code>ro.boot.hypervisor.*</code> 三个属性写一遍。用于「开了『放开非保护 VM』却没生效」的情况；属性本身能立刻改，但 AVF 服务只在启动时读，所以完整生效仍需重启。</p>
+          <p><span class="h">整理内存</span>
+          依次 <code>sync</code> → 丢弃页缓存（<code>drop_caches</code>）→ <code>compact_memory</code>。作用是给 2MB 折叠腾出连续物理块，适合在「虚拟机起不来、日志里是 ENOMEM / MEM_ACCEPT 0x9」时先点一下再启动。会短暂卡顿几秒，不伤数据。</p>
+          <p><span class="h">查看 VM 列表</span>
+          调 AVF 的 <code>/apex/com.android.virt/bin/vm info</code> 列出当前虚拟机。注意：K80 若没装这个 AVF 组件，会直接显示 <code>not found</code>，这<b>不是</b>模块出错，只是这台机器没有那套工具。</p>
+          <p><span class="h">刷新状态</span>
+          重新执行 <code>service.sh status</code>，把上面那张状态表更新一遍（改完开关、加载完模块之后点）。</p>
+        </div>
+      </details>
     </div>
   </section>
 
   <section class="panel" id="panel-logs">
     <div class="card">
-      <div class="card-title">Logs</div>
+      <div class="card-title">日志</div>
       <div class="log-controls">
-        <button class="btn active" id="btnLogMod" type="button">Module Log</button>
-        <button class="btn" id="btnLogDmesg" type="button">Kernel dmesg</button>
-        <button class="btn" id="btnLogRefresh" type="button">Refresh</button>
-        <button class="btn danger" id="btnLogClear" type="button">Clear Log</button>
+        <button class="btn active" id="btnLogMod" type="button">模块日志</button>
+        <button class="btn" id="btnLogDmesg" type="button">内核日志</button>
+        <button class="btn" id="btnLogRefresh" type="button">刷新</button>
+        <button class="btn danger" id="btnLogClear" type="button">清空日志</button>
       </div>
-      <pre class="console" id="logBox">Loading...</pre>
+      <pre class="console" id="logBox">读取中...</pre>
+      <details class="note" open>
+        <summary>两种日志分别是什么、怎么看、报错怎么读？（点开/收起）</summary>
+        <div class="note-body">
+          <p><span class="h">一、模块日志（<code>/data/adb/avf_gunyah_k80/avf.log</code>）</span>
+          模块自己的操作流水，每行开头方括号是「谁触发的」：</p>
+          <ul>
+            <li><code>[post-fs-data]</code>：开机最早阶段，注入 <code>ro.boot.hypervisor.*</code> 属性。正常长相：<code>resetprop applied via /data/adb/ksu/bin/resetprop (ver=gunyah vm=false pvm=true)</code>。</li>
+            <li><code>[boot]</code>：开机 late_start，自动加载分支。正常三行：<code>THP shmem configured</code> → <code>rmmod gunyah_qcom rc=0</code> → <code>insmod …/gunyah_qcom_fix.ko debug_log=0 fix_large_mem=1 scm_fix=1 rc=0</code>。如果看到 <code>auto-load disabled; skipping boot insmod</code>，说明「开机自动加载」没开。</li>
+            <li><code>[manual]</code>：你点 Action / 长按加载触发的，内容同上，只是前缀不同。</li>
+            <li><code>[webui]</code>：在这个网页面板里拨开关，只记一行谁被改成什么。</li>
+          </ul>
+          <p><span class="h">模块日志里的异常</span></p>
+          <ul>
+            <li><code>rmmod gunyah_qcom rc=1</code>（或报 <code>Resource busy</code>）：有别的进程在用原厂模块，通常是虚拟机还在跑 —— 先停虚拟机再加载。</li>
+            <li><code>insmod … rc=-17</code> 或 <code>File exists</code>：已经有别的模块注册了 platform ops（多半是原厂没摘干净，或另一个同类模块先加载了）。</li>
+            <li><code>insmod … rc=-19</code>：加载器没找到需要的符号，或本机不是 Qualcomm Gunyah 扩展环境。</li>
+            <li><code>blocked</code>：防砖保护被触发（上次 insmod 卡住），需要先在概览页「清除防砖标记」。</li>
+          </ul>
+          <p><span class="h">二、内核日志（dmesg，只筛 gunyah / gh_rm / avc 相关）</span>
+          虚拟机真正起不来的原因基本都在这里。按错误号对号入座：</p>
+          <ul>
+            <li><code>-12</code> / <code>Out of memory (os error 12)</code>：页指针数组要不到连续内存 → 开「大内存修复」，或先点「整理内存」。</li>
+            <li><code>-22</code> / <code>Invalid argument (os error 22)</code>：多数是 SCM 内存移交给拒（<code>qcom_scm: Assign memory protection call failed -22</code>）。先确认是大块移交还是 VMID 问题（见「SCM VMID 修复」那一项）。</li>
+            <li><code>-19</code> / <code>Failed to start VM: -19</code>：资源管理器拒绝启动 VM，常见于 VMID 归属不对。</li>
+            <li><code>MEM_ACCEPT (0x9)</code> / <code>SHIM DIED</code>：EL2 侧拒绝接收内存，通常是大页/连续内存问题 → 检查 THP 开关、降低客人内存。</li>
+            <li><code>avc: denied</code>：SELinux 拦截。偶发几条正常；大量出现且伴随虚拟机起不来才需要处理。</li>
+            <li><code>gh_vm_mem_alloc</code> / <code>kvcalloc: kprobe hijack active</code>：这是我们模块自己打的，说明劫持成功，是<b>好</b>消息。</li>
+          </ul>
+          <p class="hint">提示：日志框右下角会保持最新一行；「清空日志」只删模块日志，不动 dmesg。</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-guide">
+    <div class="card">
+      <div class="card-title">这个模块是干什么的</div>
+      <div class="note-body">
+        <p>它是一个内核模块 + KernelSU 模块，专门解决高通 8 Gen 3（SM8650）在 <code>android14-6.1</code> 内核上跑 Gunyah 虚拟机时的三类失败：<b>大内存要不到连续物理页</b>（<code>os error 12</code>）、<b>内存保护权移交被 SCM 拒绝</b>（<code>-19</code> / <code>-22</code>）、<b>2MB 大页凑不齐导致 EL2 拒收</b>（<code>MEM_ACCEPT 0x9</code>）。全部通过「不重编译内核、只加载一个 .ko」的方式修掉。</p>
+        <p>本页的所有开关都<b>默认等于上游原样</b>（大内存修复开、SCM VMID 修复开、THP 设 advise、非保护属性关、调试日志关、开机自动加载关）。改动任何一个都只是为了让某个修复「单独关掉」去做对照实验，不需要重新编译。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">推荐的使用顺序</div>
+      <div class="note-body">
+        <ol>
+          <li>首次安装后先<b>手动</b>长按加载（或点 Action），确认状态页出现「修复模块：已加载 / 原厂：已卸载」。</li>
+          <li>跑一次虚拟机。起不来就看「内核日志」里的错误号，对着上面的表处理。</li>
+          <li>确认能正常起之后，回到概览页打开「开机自动加载」，下次重启就省事了。</li>
+          <li>要复现某个问题（比如验证 SCM VMID 到底有没有用），就先把对应开关关掉、重启，再跑同一个虚拟机做对照。</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">和其他 app 的关系（重要）</div>
+      <div class="note-body">
+        <p>内核模块是<b>全局</b>的：一旦加载，对所有 app 生效。所以：</p>
+        <ul>
+          <li><b>DroidVM</b>：如果它里面有「gunyah kvcalloc fix」这类模块开关，装好本模块后请<b>把那一份关掉</b>，避免两个模块对同一个内核函数各挂一个 kprobe（不会崩，但日志会分不清谁在起作用）。</li>
+          <li><b>AndnuxVM</b>：它自带的工具链里也有一份同类模块，如果它每次启动都会自己 insmod，建议让它别加载（否则同样重复）。</li>
+          <li><b>THP / hypervisor 属性</b>：这些也是全局设置，别的 app 里对应的选项保持默认或与本页一致即可，不要两边打架。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">怎么彻底回退</div>
+      <div class="note-body">
+        <p>在 KernelSU 里<b>卸载本模块 → 重启</b>。重启后原厂 <code>gunyah_qcom</code> 会照常加载，THP 和 <code>ro.boot.hypervisor.*</code> 这些开机期设置也都会回到系统默认。</p>
+        <p>注意：只 <code>rmmod</code> 不重启是不干净的 —— 如果开了 <code>scm_fix</code>，原厂模块此时已经被摘掉，没有任何模块接管内存共享，虚拟机一定起不来。</p>
+        <p>本模块的日志/开关都在 <code>/data/adb/avf_gunyah_k80/</code>，卸载时会一并删除。</p>
+      </div>
     </div>
   </section>
 </div>
@@ -561,7 +802,7 @@
     if (!isNative()) {
       return Promise.resolve({
         code: 0,
-        stdout: "kernel=6.1.145-android14-9-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nscm_fix=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=8600\nmem_avail_mb=17500\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
+        stdout: "kernel=6.1.157-android14-11-mock\nloaded_fix=1\nloaded_stock=0\ndev_gunyah=1\nauto=1\ndebug=0\nkvcalloc=1\nscm_fix=1\nthp_cfg=1\nthp_shmem=advise\nthp_enabled=madvise\nunprot_prop=0\nblocked=0\ncontig_mb=0\nmem_avail_mb=2084\nko_path=bin/android14-6.1/gunyah_qcom_fix.ko\nprop_version=gunyah\nprop_vm=false\nprop_pvm=true\nselinux=Enforcing\n",
         stderr: ""
       });
     }
@@ -605,13 +846,13 @@
 
     var pill = $("hdrStatus");
     if (st.blocked === "1") {
-      pill.textContent = "Blocked";
+      pill.textContent = "已暂停";
       pill.className = "pill err";
     } else if (st.loaded_fix === "1") {
-      pill.textContent = "Active";
+      pill.textContent = "已生效";
       pill.className = "pill ok";
     } else {
-      pill.textContent = "Idle";
+      pill.textContent = "未加载";
       pill.className = "pill warn";
     }
 
@@ -622,16 +863,16 @@
     holdBtn.disabled = busy || st.blocked === "1";
     holdBtn.classList.toggle("unload", loaded);
     if (busy) {
-      $("holdLabel").textContent = loaded ? "Unloading..." : "Loading...";
+      $("holdLabel").textContent = loaded ? "正在卸载…" : "正在加载…";
     } else if (st.blocked === "1") {
-      $("holdLabel").textContent = "Loading Blocked by Guard";
-      $("holdHint").textContent = "Clear the bootloop guard above before loading";
+      $("holdLabel").textContent = "加载已被防砖保护暂停";
+      $("holdHint").textContent = "先在上方清除防砖标记，再加载";
     } else if (loaded) {
-      $("holdLabel").textContent = "Hold to Unload gunyah_qcom_fix";
-      $("holdHint").textContent = "Module active. Hold for 0.65s to unload.";
+      $("holdLabel").textContent = "长按卸载 gunyah_qcom_fix";
+      $("holdHint").textContent = "模块已生效，按住 0.65 秒卸载（卸载后虚拟机将无法启动）";
     } else {
-      $("holdLabel").textContent = "Hold to Load gunyah_qcom_fix.ko";
-      $("holdHint").textContent = st.ko_path ? "Press and hold for 0.65s to replace stock gunyah_qcom" : "gunyah_qcom_fix.ko missing from module/bin";
+      $("holdLabel").textContent = "长按加载 gunyah_qcom_fix.ko";
+      $("holdHint").textContent = st.ko_path ? "按住 0.65 秒：摘掉原厂 gunyah_qcom 并换成修复版" : "模块 bin/ 目录里没有 gunyah_qcom_fix.ko";
     }
 
     $("chkAuto").checked = st.auto === "1";
@@ -641,40 +882,40 @@
     $("chkUnprot").checked = st.unprot_prop === "1";
     $("chkDebug").checked = st.debug === "1";
 
-    $("stFix").textContent = loaded ? "loaded" : "not loaded";
-    $("stStock").textContent = st.loaded_stock === "1" ? "loaded" : "unloaded";
-    $("stDev").textContent = st.dev_gunyah === "1" ? "present" : "missing";
+    $("stFix").textContent = loaded ? "已加载" : "未加载";
+    $("stStock").textContent = st.loaded_stock === "1" ? "已加载" : "已卸载（被接管）";
+    $("stDev").textContent = st.dev_gunyah === "1" ? "存在" : "缺失";
     $("stThp").textContent = (st.thp_shmem || "?") + " / " + (st.thp_enabled || "?");
-    $("stContig").textContent = (st.contig_mb || "0") + " MB (" + (st.mem_avail_mb || "0") + " MB avail)";
-    $("stPropVer").textContent = st.prop_version || "(unset)";
-    $("stPropVm").textContent = (st.prop_vm || "unset") + " / " + (st.prop_pvm || "unset");
-    $("stSelinux").textContent = st.selinux || "unknown";
+    $("stContig").textContent = (st.contig_mb || "0") + " MB（可用 " + (st.mem_avail_mb || "0") + " MB）";
+    $("stPropVer").textContent = st.prop_version || "（未设置）";
+    $("stPropVm").textContent = (st.prop_vm || "未设置") + " / " + (st.prop_pvm || "未设置");
+    $("stSelinux").textContent = st.selinux || "未知";
   }
 
   function refreshStatus() {
     return runShell('sh "$MODDIR/service.sh" status').then(function (res) {
       if (res.code !== 0) {
-        showToast("Status failed: " + (res.stderr || res.stdout || res.code));
+        showToast("读取状态失败：" + (res.stderr || res.stdout || res.code));
         return;
       }
       renderState(parseKV(res.stdout));
     }).catch(function (err) {
-      showToast("Bridge error: " + err.message);
+      showToast("与内核桥通信出错：" + err.message);
     });
   }
 
   function refreshLogs() {
     var box = $("logBox");
-    box.textContent = "Loading...";
+    box.textContent = "读取中...";
     var cmd = activeLogKind === "module"
-      ? 'if [ -f "$DATA/avf.log" ]; then tail -n 150 "$DATA/avf.log"; else echo "(no module log yet)"; fi'
-      : 'dmesg | grep -iE "gunyah|gh_rm|RM rejected|Failed to start VM|avc:.*(virt|crosvm|gunyah)" | tail -n 100';
+      ? 'if [ -f "$DATA/avf.log" ]; then tail -n 150 "$DATA/avf.log"; else echo "(还没有模块日志)"; fi'
+      : 'dmesg | grep -iE "gunyah|gh_rm|RM rejected|Failed to start VM|MEM_ACCEPT|SHIM|avc:.*(virt|crosvm|gunyah)" | tail -n 100';
     return runShell(cmd).then(function (res) {
       var txt = (res.stdout || "").trim();
-      box.textContent = txt || "(empty)";
+      box.textContent = txt || "(空)";
       box.scrollTop = box.scrollHeight;
     }).catch(function (err) {
-      box.textContent = "Error: " + err.message;
+      box.textContent = "读取失败：" + err.message;
     });
   }
 
@@ -687,14 +928,14 @@
     runShell(cmd).then(function (res) {
       busy = false;
       if (res.code === 0) {
-        showToast(unload ? "Unloaded gunyah_qcom_fix" : (res.stdout.trim() || "Loaded gunyah_qcom_fix"));
+        showToast(unload ? "已卸载 gunyah_qcom_fix（此时虚拟机无法启动，记得重新加载或重启）" : (res.stdout.trim() || "已加载 gunyah_qcom_fix"));
       } else {
-        showToast("Failed: " + (res.stderr.trim() || res.stdout.trim() || ("exit " + res.code)));
+        showToast("操作失败：" + (res.stderr.trim() || res.stdout.trim() || ("退出码 " + res.code)));
       }
       return refreshStatus();
     }).catch(function (err) {
       busy = false;
-      showToast("Error: " + err.message);
+      showToast("出错：" + err.message);
       refreshStatus();
     });
   }
@@ -719,7 +960,7 @@
         rafId = null;
       }
       setP(0);
-      if (shortTap && !committed) showToast("Hold for 0.65s to confirm");
+      if (shortTap && !committed) showToast("需要按住 0.65 秒才会执行");
     }
 
     function tick(now) {
@@ -766,7 +1007,7 @@
       ? 'mkdir -p "$DATA" && touch "$DATA/auto" && printf "%s [webui] auto-load enabled\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
       : 'rm -f "$DATA/auto" && printf "%s [webui] auto-load disabled\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
-      showToast(on ? "Auto-load on boot enabled" : "Auto-load on boot disabled");
+      showToast(on ? "开机自动加载已开启（下次重启生效）" : "开机自动加载已关闭");
       refreshStatus();
     });
   });
@@ -777,7 +1018,7 @@
       ? 'rm -f "$DATA/no_kvcalloc" && printf "%s [webui] fix_large_mem=1\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
       : 'mkdir -p "$DATA" && touch "$DATA/no_kvcalloc" && printf "%s [webui] fix_large_mem=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
-      showToast(on ? "fix_large_mem=1 (applies on next load)" : "fix_large_mem=0 (applies on next load)");
+      showToast(on ? "大内存修复已开启（重新加载后生效）" : "大内存修复已关闭（重新加载后生效，≥4GB 客人会报 os error 12）");
       refreshStatus();
     });
   });
@@ -788,7 +1029,7 @@
       ? 'rm -f "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=1\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
       : 'mkdir -p "$DATA" && touch "$DATA/no_scm_fix" && printf "%s [webui] scm_fix=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
-      showToast(on ? "scm_fix=1 (reboot to take over gunyah_qcom)" : "scm_fix=0 (reboot to keep stock gunyah_qcom)");
+      showToast(on ? "SCM VMID 修复已开启（需重启才会接管 gunyah_qcom）" : "SCM VMID 修复已关闭（需重启才会保留原厂 gunyah_qcom）");
       refreshStatus();
     });
   });
@@ -799,7 +1040,7 @@
       ? 'rm -f "$DATA/no_thp" && sh "$MODDIR/service.sh" thp'
       : 'mkdir -p "$DATA" && touch "$DATA/no_thp" && sh "$MODDIR/service.sh" thp';
     runShell(cmd).then(function () {
-      showToast(on ? "THP shmem=advise applied" : "THP disabled (never)");
+      showToast(on ? "已设置 shmem=advise / enabled=madvise" : "已关闭 THP（shmem/enabled 设为 never）");
       refreshStatus();
     });
   });
@@ -810,7 +1051,7 @@
       ? 'mkdir -p "$DATA" && touch "$DATA/unprot_prop" && sh "$MODDIR/post-fs-data.sh"'
       : 'rm -f "$DATA/unprot_prop" && sh "$MODDIR/post-fs-data.sh"';
     runShell(cmd).then(function () {
-      showToast(on ? "vm.supported=true applied" : "vm.supported=false (Protected VM only)");
+      showToast(on ? "vm.supported 已设为 true（注意：这颗 SoC 仍不支持非保护 VM）" : "vm.supported 已恢复 false（只允许保护型 VM）");
       refreshStatus();
     });
   });
@@ -821,31 +1062,31 @@
       ? 'mkdir -p "$DATA" && touch "$DATA/debug" && printf "%s [webui] debug_log=1\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"'
       : 'rm -f "$DATA/debug" && printf "%s [webui] debug_log=0\\n" "$(date "+%m-%d %H:%M:%S")" >> "$DATA/avf.log"';
     runShell(cmd).then(function () {
-      showToast(on ? "debug_log=1 (applies on next load)" : "debug_log=0 (applies on next load)");
+      showToast(on ? "调试日志已开启（重新加载后生效，dmesg 会变多）" : "调试日志已关闭（重新加载后生效）");
       refreshStatus();
     });
   });
 
   $("btnClearBlock").addEventListener("click", function () {
     runShell('sh "$MODDIR/service.sh" reset').then(function () {
-      showToast("Bootloop guard cleared");
+      showToast("防砖标记已清除，可以重新加载");
       refreshStatus();
     });
   });
 
   $("btnProps").addEventListener("click", function () {
     runShell('sh "$MODDIR/post-fs-data.sh"').then(function (res) {
-      if (res.code === 0) showToast("Hypervisor props applied");
-      else showToast("Failed: " + (res.stderr || res.code));
+      if (res.code === 0) showToast("属性已重新注入（AVF 服务重启后才读到新值）");
+      else showToast("注入失败：" + (res.stderr || res.code));
       refreshStatus();
     });
   });
 
   $("btnDropCache").addEventListener("click", function () {
-    showToast("Dropping caches...");
+    showToast("正在整理内存，可能卡顿几秒…");
     runShell('sh "$MODDIR/service.sh" drop_caches').then(function (res) {
-      if (res.code === 0) showToast("Caches dropped: " + res.stdout.trim());
-      else showToast("Failed: " + (res.stderr || res.code));
+      if (res.code === 0) showToast("已整理：" + res.stdout.trim());
+      else showToast("整理失败：" + (res.stderr || res.code));
       refreshStatus();
     });
   });
@@ -854,14 +1095,14 @@
     var wrap = $("vmOutWrap");
     var out = $("vmOut");
     wrap.classList.add("show");
-    out.textContent = "Running vm info...";
+    out.textContent = "正在执行 vm info …";
     runShell('timeout -s KILL 6 /apex/com.android.virt/bin/vm info 2>&1; echo "exit=$?"').then(function (res) {
-      out.textContent = (res.stdout || res.stderr || "(no output)").trim();
+      out.textContent = (res.stdout || res.stderr || "(无输出)").trim();
     });
   });
 
   $("btnRefresh").addEventListener("click", function () {
-    refreshStatus().then(function () { showToast("Refreshed"); });
+    refreshStatus().then(function () { showToast("已刷新"); });
   });
 
   document.querySelectorAll(".tab").forEach(function (tab) {
@@ -891,7 +1132,7 @@
 
   $("btnLogClear").addEventListener("click", function () {
     runShell('rm -f "$DATA/avf.log"').then(function () {
-      showToast("Module log cleared");
+      showToast("模块日志已清空（dmesg 不受影响）");
       if (activeLogKind === "module") refreshLogs();
     });
   });
